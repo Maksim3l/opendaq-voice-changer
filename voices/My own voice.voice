@@ -1,6 +1,0 @@
-# To compare
-block VoiceNoiseGate 276 0
-  set Threshold=-55
-wire -1 0 0 0
-wire 0 0 -1 0
-output 552 0

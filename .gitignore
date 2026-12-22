@@ -1,0 +1,19 @@
+/build*/
+/dist/
+/.vs/
+/.vscode/
+imgui.ini
+
+# Voices you make yourself stay on your computer. Only the ones listed here are part of the app.
+/voices/*
+!/voices/CREDITS.txt
+!/voices/1950s radio host.voice
+!/voices/Autotune.voice
+!/voices/Monster.voice
+!/voices/Oh my gawd girl.voice
+!/voices/Robot.voice
+!/voices/Stadium announcer.voice
+# The recordings those voices speak with. Monster uses Deep man.wav.
+!/voices/Deep man.wav
+!/voices/Lively woman.wav
+!/voices/Radio host.wav
