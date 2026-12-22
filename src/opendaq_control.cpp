@@ -262,6 +262,14 @@ void OpenDAQNodeEditor::Init()
     nodes_.callbacks.on_input_dropped = [this](const ImGui::ImGuiNodesUid& id, std::optional<ImVec2> pos) { OnInputDropped(id, pos); };
     nodes_.callbacks.on_empty_space_click = [this](ImVec2 pos) { OnEmptySpaceClick(pos); };
 
+    nodes_.callbacks.panel_hit = [this](const ImGui::ImGuiNodesUid& id, ImVec2 pos, float width) { return panels_.Hit(id, pos, width); };
+    nodes_.callbacks.on_panel_press = [this](const ImGui::ImGuiNodesUid& id, ImVec2 pos, float width, bool is_double) { panels_.Press(id, pos, width, is_double); };
+    nodes_.callbacks.on_panel_drag = [this](const ImGui::ImGuiNodesUid& id, ImVec2 pos, float width) { panels_.Drag(id, pos, width); };
+    nodes_.callbacks.on_panel_release = [this](const ImGui::ImGuiNodesUid& id, ImVec2 pos, float width) { panels_.Release(id, pos, width); };
+    nodes_.callbacks.draw_panel = [this](const ImGui::ImGuiNodesUid& id, ImDrawList* draw_list, ImRect node, float scale, ImVec2 mouse, bool hovered, bool dimmed)
+    { panels_.Draw(id, draw_list, node, scale, mouse, hovered, dimmed); };
+    panels_.on_error = [](const std::string& message) { ImGui::InsertNotification({ImGuiToastType::Error, DEFAULT_NOTIFICATION_DURATION_MS, "%s", message.c_str()}); };
+
     tree_view_window_.on_selection_changed_callback_ =
         [this](const std::vector<std::string>& selected_ids)
         {
@@ -310,22 +318,10 @@ void OpenDAQNodeEditor::Init()
                 if (it == all_components_.end())
                     return;
                 ImVec4 color = it->second->GetSignalColor();
+                // Wires keep the colour of their data type, this one is for the plots.
                 signals_window_.UpdateSignalColor(component_id, color);
                 for (auto& w : cloned_signals_windows_)
                     w->UpdateSignalColor(component_id, color);
-
-                for (const auto& [input_id, cached_input] : input_ports_)
-                {
-                    if (cached_input->component_.assigned())
-                    {
-                        if (daq::InputPortPtr input_port = castTo<daq::IInputPort>(cached_input->component_); input_port.assigned())
-                        {
-                            daq::SignalPtr signal = input_port.getSignal();
-                            if (signal.assigned() && signal.getGlobalId().toStdString() == component_id)
-                                nodes_.SetConnectionColor(input_id, color);
-                        }
-                    }
-                }
             }
             else if (property_name == "@Locked")
             {
@@ -333,6 +329,18 @@ void OpenDAQNodeEditor::Init()
                     component->UpdateState(); // refresh the Locked state because there is no core event for that one
             }
         };
+}
+
+void OpenDAQNodeEditor::AddNodePanel(CachedComponent* cached, const std::string& id)
+{
+    ImGui::ImGuiNodesStyle style;
+    style.title = GetNodeTitle(cached->component_);
+    style.details = id;
+    style.category = GetNodeCategory(cached->component_);
+    style.stripe = cached->color_index_;
+    style.panel_height = panels_.Add(id, cached->component_);
+    nodes_.SetStyle(id, style);
+    nodes_.SetBypassed(id, panels_.IsBypassed(id));
 }
 
 void OpenDAQNodeEditor::UpdateSignalsActiveState(CachedComponent* cached)
@@ -455,6 +463,10 @@ void OpenDAQNodeEditor::RetrieveTopology(daq::ComponentPtr component, std::strin
                             cached->input_ports_,
                             cached->output_signals_,
                             parent_id);
+            AddNodePanel(cached, component_id);
+            for (const auto& output : cached->output_signals_)
+                if (daq::ComponentPtr signal = instance_.findComponent(output.id_); signal.assigned() && canCastTo<daq::ISignal>(signal))
+                    nodes_.SetOutputKind(output.id_, GetSignalKind(daq::SignalPtr(castTo<daq::ISignal>(signal)).getDescriptor()));
 
             // If this is a function block nested inside another function block, embed it
             // (also covers FBs nested inside channels, since IChannel extends IFunctionBlock)
@@ -572,6 +584,7 @@ void OpenDAQNodeEditor::RebuildNodeConnections(const std::string& node_id)
 void OpenDAQNodeEditor::RebuildStructure()
 {
     nodes_.Clear();
+    panels_.Clear();
     all_components_.clear();
     folders_.clear();
     input_ports_.clear();
@@ -580,8 +593,9 @@ void OpenDAQNodeEditor::RebuildStructure()
 
     nodes_.BeginBatchAdd();
     RetrieveTopology(instance_);
+    RetrieveConnections(); // before the layout, which follows the wires
     nodes_.EndBatchAdd();
-    RetrieveConnections();
+    panels_.ConnectSignals();
 
     if (has_pending_state_)
     {
@@ -1627,6 +1641,9 @@ void OpenDAQNodeEditor::Render()
                     std::string signal_id = comp.getGlobalId().toStdString();
                     if (signals_.count(signal_id) > 0)
                         signals_[signal_id]->needs_resync_ = true;
+                    if (canCastTo<daq::ISignal>(comp))
+                        nodes_.SetOutputKind(signal_id, GetSignalKind(daq::SignalPtr(castTo<daq::ISignal>(comp)).getDescriptor()));
+                    panels_.OnDescriptorChanged(signal_id);
                     break;
                 }
                 case static_cast<int>(daq::CoreEventId::SignalConnected):
@@ -1649,6 +1666,7 @@ void OpenDAQNodeEditor::Render()
                                 }
                             }
                             RebuildNodeConnections(node_id);
+                            panels_.ConnectSignals();
                         }
                     }
                     break;
@@ -1709,7 +1727,11 @@ void OpenDAQNodeEditor::Render()
 
     if (ImGui::Begin("Nodes", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
     {
+        panels_.Update();
+        for (const auto& [id, cached] : folders_)
+            nodes_.SetBypassed(id, panels_.IsBypassed(id));
         nodes_.Update();
+        panels_.RenderPopups();
         RenderNestedNodePopup();
     }
     ImGui::End();

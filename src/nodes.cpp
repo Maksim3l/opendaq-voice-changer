@@ -13,64 +13,47 @@ using namespace ImGui;
 #define HAS_ANY_FLAG(state, flags)  (((state) & (flags)) != 0)
 #define CLEAR_FLAGS(state, flags)   ((state) &= ~(flags))
 
+// Sizes in theme.h are for a text height of 14 pixels, this follows the font and the interface scale.
+static float Unit()
+{
+    return ImGui::GetFontSize() / 14.0f;
+}
+
 static bool UsingImGuiLightStyle()
 {
     return ImGui::GetStyle().Colors[ImGuiCol_Text].x < 0.5f;
 }
 
+// The socket is the origin and sits on the edge of the node, the name is inside.
 static void BuildInputGeometry(ImGuiNodesInput& input)
 {
-    input.area_name_.Min = ImVec2(0.0f, 0.0f);
-    input.area_name_.Max = ImGui::CalcTextSize(input.name_.c_str());
-
-    input.area_input_.Min = ImVec2(0.0f, 0.0f);
-    input.area_input_.Max.x = ImGuiNodesConnectorDotPadding + ImGuiNodesConnectorDotDiameter + ImGuiNodesConnectorDotPadding;
-    input.area_input_.Max.y = ImGuiNodesConnectorDistance;
-    input.area_input_.Max *= input.area_name_.GetHeight();
-
-    ImVec2 offset = ImVec2(0.0f, 0.0f) - input.area_input_.GetCenter();
-
-    input.area_name_.Translate(ImVec2(input.area_input_.GetWidth(), (input.area_input_.GetHeight() - input.area_name_.GetHeight()) * 0.5f));
-
-    input.area_input_.Max.x += input.area_name_.GetWidth();
-    input.area_input_.Max.x += ImGuiNodesConnectorDotPadding * input.area_name_.GetHeight();
-
-    input.area_input_.Translate(offset);
-    input.area_name_.Translate(offset);
+    const float u = Unit();
+    const ImVec2 text = ImGui::CalcTextSize(input.name_.c_str());
+    const float half = NodeSize::PortRow * 0.5f * u;
+    input.area_name_ = ImRect(ImVec2(16.0f * u, -text.y * 0.5f), ImVec2(16.0f * u + text.x, text.y * 0.5f));
+    input.area_input_ = ImRect(ImVec2(-half, -half), ImVec2(input.area_name_.Max.x + 6.0f * u, half));
     input.pos_ = ImVec2(0.0f, 0.0f);
 }
 
 static void BuildOutputGeometry(ImGuiNodesOutput& output)
 {
-    output.area_name_.Min = ImVec2(0.0f, 0.0f);
-    output.area_name_.Max = ImGui::CalcTextSize(output.name_.c_str());
-
-    float button_size = output.area_name_.GetHeight();
-    output.area_active_button_ = ImRect(0.0f, 0.0f, button_size, button_size);
-
-    output.area_output_.Min = ImVec2(0.0f, 0.0f);
-    output.area_output_.Max.x = ImGuiNodesConnectorDotPadding + ImGuiNodesConnectorDotDiameter + ImGuiNodesConnectorDotPadding;
-    output.area_output_.Max.y = ImGuiNodesConnectorDistance;
-    output.area_output_.Max *= output.area_name_.GetHeight();
-
-    ImVec2 offset = ImVec2(0.0f, 0.0f) - output.area_output_.GetCenter();
-
-    output.area_name_.Translate(ImVec2(-output.area_name_.GetWidth(), (output.area_output_.GetHeight() - output.area_name_.GetHeight()) * 0.5f));
-    output.area_active_button_.Translate(ImVec2(output.area_name_.Min.x - button_size - (ImGuiNodesConnectorDotPadding * output.area_name_.GetHeight()), (output.area_output_.GetHeight() - button_size) * 0.5f));
-
-    output.area_output_.Min.x = output.area_active_button_.Min.x;
-
-    output.area_output_.Translate(offset);
-    output.area_name_.Translate(offset);
-    output.area_active_button_.Translate(offset);
+    const float u = Unit();
+    const ImVec2 text = ImGui::CalcTextSize(output.name_.c_str());
+    const float half = NodeSize::PortRow * 0.5f * u;
+    output.area_name_ = ImRect(ImVec2(-16.0f * u - text.x, -text.y * 0.5f), ImVec2(-16.0f * u, text.y * 0.5f));
+    const float button = 14.0f * u;
+    output.area_active_button_ = ImRect(ImVec2(output.area_name_.Min.x - 6.0f * u - button, -button * 0.5f), ImVec2(output.area_name_.Min.x - 6.0f * u, button * 0.5f));
+    output.area_output_ = ImRect(ImVec2(output.area_active_button_.Min.x, -half), ImVec2(half, half));
     output.pos_ = ImVec2(0.0f, 0.0f);
 }
 
 static void BuildNodeTitleGeometry(ImGuiNodesNode& node)
 {
+    if (node.style_.title.empty())
+        node.style_.title = node.name_;
     node.area_name_.Min = ImVec2(0.0f, 0.0f);
-    node.area_name_.Max = ImGui::CalcTextSize(node.name_.c_str());
-    node.title_height_ = ImGuiNodesTitleHight * node.area_name_.GetHeight();
+    node.area_name_.Max = ImGui::CalcTextSize(node.style_.title.c_str());
+    node.title_height_ = NodeSize::Header * Unit();
     node.area_add_button_ = ImRect(0.0f, 0.0f, 0.0f, 0.0f);
     node.area_active_button_ = ImRect(0.0f, 0.0f, 0.0f, 0.0f);
     node.area_trash_button_ = ImRect(0.0f, 0.0f, 0.0f, 0.0f);
@@ -230,6 +213,17 @@ void ImGuiNodes::UpdateCanvasGeometry(ImDrawList* draw_list)
     minimap_rect_.Max = nodes_imgui_window_pos_ + nodes_imgui_window_size_ - padding;
     minimap_rect_.Min = minimap_rect_.Max - minimap_size;
 
+    if (!io.WantTextInput && ImGui::IsWindowHovered() && ImGui::IsKeyPressed(ImGuiKey_Home))
+        fit_view_ = true;
+    // The windows around the canvas take a few frames to find their size after the start.
+    still_frames_ = last_canvas_size_.x == nodes_imgui_window_size_.x && last_canvas_size_.y == nodes_imgui_window_size_.y ? still_frames_ + 1 : 0;
+    last_canvas_size_ = nodes_imgui_window_size_;
+    if (fit_view_ && still_frames_ >= 3 && nodes_imgui_window_size_.x > 50.0f && nodes_imgui_window_size_.y > 50.0f)
+    {
+        fit_view_ = false;
+        FitView();
+    }
+
     if (io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_0))
     {
         scroll_ = {};
@@ -285,29 +279,22 @@ void ImGuiNodes::UpdateCanvasGeometry(ImDrawList* draw_list)
         }
     }
 
-    float grid_alpha_minor = 0.03f;
-    float grid_alpha_major = 0.06f;
-    if (UsingImGuiLightStyle())
-    {
-        grid_alpha_minor = 0.07f;
-        grid_alpha_major = 0.15f;
-    }
-    const ImVec4 grid_base_color = ImGui::GetStyle().Colors[ImGuiCol_Text];
-    const ImColor grid_color_minor = ImColor(grid_base_color.x, grid_base_color.y, grid_base_color.z, grid_alpha_minor);
-    const ImColor grid_color_major = ImColor(grid_base_color.x, grid_base_color.y, grid_base_color.z, grid_alpha_major);
-    const float grid = 64.0f * scale_;
+    draw_list->AddRectFilled(canvas.Min, canvas.Max, CurrentTheme().canvas);
+    const ImU32 grid_color_minor = WithAlpha(CurrentTheme().grid, 0.6f);
+    const ImU32 grid_color_major = CurrentTheme().grid;
+    const float grid = 28.0f * Unit() * scale_;
     for (float x = fmodf(scroll_.x, grid); x < nodes_imgui_window_size_.x; x += grid)
     {
         if (x < 0.0f) continue;
         int mark_x = (int)floorf((x - scroll_.x) / grid + 0.5f);
-        ImColor color = (mark_x % 5 == 0) ? grid_color_major : grid_color_minor;
+        const ImU32 color = (mark_x % 5 == 0) ? grid_color_major : grid_color_minor;
         draw_list->AddLine(ImVec2(x, 0.0f) + nodes_imgui_window_pos_, ImVec2(x, nodes_imgui_window_size_.y) + nodes_imgui_window_pos_, color);
     }
     for (float y = fmodf(scroll_.y, grid); y < nodes_imgui_window_size_.y; y += grid)
     {
         if (y < 0.0f) continue;
         int mark_y = (int)floorf((y - scroll_.y) / grid + 0.5f);
-        ImColor color = (mark_y % 5 == 0) ? grid_color_major : grid_color_minor;
+        const ImU32 color = (mark_y % 5 == 0) ? grid_color_major : grid_color_minor;
         draw_list->AddLine(ImVec2(0.0f, y) + nodes_imgui_window_pos_, ImVec2(nodes_imgui_window_size_.x, y) + nodes_imgui_window_pos_, color);
     }
 }
@@ -578,6 +565,14 @@ void ImGuiNodes::AddNode(const ImGuiNodesIdentifier& name, ImColor color,
 
             ImVec2 sibling_center = bottom_most_sibling->area_node_.GetCenter();
             pos.x = sibling_center.x;
+            if (!parent)
+            {
+                ImRect all = bottom_most_sibling->area_node_;
+                for (int i = 0; i < nodes_.size(); ++i)
+                    all.Add(nodes_[i]->area_node_);
+                pos = ImVec2(all.Max.x + (64.0f + NodeSize::Width * 0.5f) * Unit(), all.GetCenter().y);
+            }
+            else
             pos.y = sibling_center.y + (sibling_height * 0.5f) + spacing + (estimated_height * 0.5f);
         }
         else
@@ -729,6 +724,7 @@ void ImGuiNodes::Update()
         if (state_ == ImGuiNodesState_DraggingInput && active_input_ == NULL) state_ = ImGuiNodesState_Default;
         if (state_ == ImGuiNodesState_DraggingParentConnection && active_node_ == NULL) state_ = ImGuiNodesState_Default;
         if (state_ == ImGuiNodesState_Dragging && active_node_ == NULL) state_ = ImGuiNodesState_Default;
+        if (state_ == ImGuiNodesState_UsingPanel && active_node_ == NULL) state_ = ImGuiNodesState_Default;
 
         rebuild_cache_.needs_rebuild_ = false;
     }
@@ -804,6 +800,19 @@ void ImGuiNodes::ProcessInteractions()
     }
 
     ImGuiNodesNode* hovered_node = UpdateNodesFromCanvas();
+
+    if (state_ == ImGuiNodesState_UsingPanel)
+    {
+        const float width = active_node_->area_node_.GetWidth() / Unit();
+        if (ImGui::IsMouseDown(0))
+            callbacks.on_panel_drag(active_node_->uid_, PanelPosition(active_node_), width);
+        else
+        {
+            callbacks.on_panel_release(active_node_->uid_, PanelPosition(active_node_), width);
+            state_ = ImGuiNodesState_HoveringNode;
+        }
+        return;
+    }
 
     bool consider_hover = state_ == ImGuiNodesState_Default;
     consider_hover |= state_ == ImGuiNodesState_HoveringNode;
@@ -922,6 +931,19 @@ void ImGuiNodes::ProcessInteractions()
             state_ = ImGuiNodesState_Default;
     }
 
+
+    if (state_ == ImGuiNodesState_HoveringNode && active_node_ && callbacks.panel_hit && ImGui::IsMouseClicked(0) && !OtherImGuiWindowIsBlockingInteraction() &&
+        !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) && !IS_SET(active_node_->state_, ImGuiNodesNodeStateFlag_Collapsed))
+    {
+        const float width = active_node_->area_node_.GetWidth() / Unit();
+        const ImVec2 pos = PanelPosition(active_node_);
+        if (callbacks.panel_hit(active_node_->uid_, pos, width))
+        {
+            state_ = ImGuiNodesState_UsingPanel;
+            callbacks.on_panel_press(active_node_->uid_, pos, width, ImGui::IsMouseDoubleClicked(0));
+            return;
+        }
+    }
 
     if (ImGui::IsMouseDoubleClicked(0))
     {
@@ -1666,12 +1688,8 @@ void ImGuiNodes::ProcessNodes()
                     p4 += (input.source_output_->pos_ * scale_);		
                 }
 
-                ImColor connection_color = input.connection_color_.has_value() ? input.connection_color_.value() : ImColor(0.5f, 0.5f, 0.5f, 1.0f);
-                bool active_node_collapsed_and_not_selected = IS_SET(effective_node->state_, ImGuiNodesNodeStateFlag_Collapsed) && !IS_SET(node->state_, ImGuiNodesNodeStateFlag_Selected);
-                bool another_node_selected = any_node_selected && !IS_SET(node->state_, ImGuiNodesNodeStateFlag_Selected) && !IS_SET(source_node->state_, ImGuiNodesNodeStateFlag_Selected);
-                if (active_node_collapsed_and_not_selected || another_node_selected)
-                    connection_color.Value.w = 0.1f;
-                RenderConnection(p1, p4, connection_color, 4.f);
+                const bool another_node_selected = any_node_selected && !IS_SET(node->state_, ImGuiNodesNodeStateFlag_Selected) && !IS_SET(source_node->state_, ImGuiNodesNodeStateFlag_Selected);
+                RenderWire(p1, p4, CurrentTheme().signal[(int)input.source_output_->kind_], another_node_selected ? 0.45f : 1.0f);
             }
         }
     }
@@ -1681,6 +1699,13 @@ void ImGuiNodes::ProcessNodes()
         const ImGuiNodesNode* node = nodes_[node_idx];
         IM_ASSERT(node);
         node->Render(draw_list, offset, scale_, state_);
+
+        if (callbacks.draw_panel && IS_SET(node->state_, ImGuiNodesNodeStateFlag_Visible) && !IS_SET(node->state_, ImGuiNodesNodeStateFlag_Collapsed))
+        {
+            const bool hovered = node == active_node_ && (state_ == ImGuiNodesState_HoveringNode || state_ == ImGuiNodesState_UsingPanel) && !OtherImGuiWindowIsBlockingInteraction();
+            callbacks.draw_panel(node->uid_, draw_list, ImRect(node->area_node_.Min * scale_ + offset, node->area_node_.Max * scale_ + offset), scale_ * Unit(), mouse_, hovered,
+                                 IS_SET(node->state_, ImGuiNodesNodeStateFlag_Inactive));
+        }
     }
 
     // Display tooltip for warning/error nodes when hovering over header area
@@ -1712,6 +1737,8 @@ void ImGuiNodes::ProcessNodes()
             if (header_area.Contains(mouse_))
                 ImGui::SetTooltip("%s", tooltip_message.c_str());
         }
+        else if (const ImVec2 pos = PanelPosition(active_node_); pos.x < 34.0f && pos.y < NodeSize::Header && !active_node_->style_.details.empty())
+            ImGui::SetTooltip("%s\n%s", CategoryName(active_node_->style_.category), active_node_->style_.details.c_str());
     }
 
     if (!OtherImGuiWindowIsBlockingInteraction())
@@ -1737,10 +1764,10 @@ void ImGuiNodes::ProcessNodes()
         }
         else
         {
-            RenderConnection(ImVec2(active_dragging_connection_.x, active_dragging_connection_.y), 
-                            ImVec2(active_dragging_connection_.z, active_dragging_connection_.w), 
-                            ImColor(ImGui::GetStyle().Colors[ImGuiCol_Text]),
-                            4.f);
+            const SignalKind kind = active_output_ ? active_output_->kind_ : SignalKind::Unknown;
+            RenderWire(ImVec2(active_dragging_connection_.x, active_dragging_connection_.y),
+                       ImVec2(active_dragging_connection_.z, active_dragging_connection_.w),
+                       CurrentTheme().signal[(int)kind], 1.0f);
         }
     }
 
@@ -1760,13 +1787,12 @@ void ImGuiNodes::ProcessNodes()
         draw_list->AddRect(active_dragging_selection_area_.Min, active_dragging_selection_area_.Max, border_color);
     }
 
-    ImGui::SetCursorPos(ImVec2(0.0f, 0.0f));
-
-    ImGuiIO& io = ImGui::GetIO();
-    ImGui::Text("%.3f ms/frame (%.1f FPS)", 1000.0f / io.Framerate, io.Framerate);
-    ImGui::NewLine();
+    RenderLegend();
 
 #ifndef NDEBUG
+    ImGui::SetCursorPos(ImVec2(0.0f, 0.0f));
+    ImGui::Text("%.3f ms/frame (%.1f FPS)", 1000.0f / ImGui::GetIO().Framerate, ImGui::GetIO().Framerate);
+    ImGui::NewLine();
     ImGui::Text("ImGui::IsAnyItemActive: %s", ImGui::IsAnyItemActive() ? "true" : "false");
     ImGui::Text("ImGui::IsAnyItemFocused: %s", ImGui::IsAnyItemFocused() ? "true" : "false");
     ImGui::Text("ImGui::IsAnyItemHovered: %s", ImGui::IsAnyItemHovered() ? "true" : "false");
@@ -1842,27 +1868,37 @@ static void DrawTextCenteredScaled(ImDrawList* draw_list, ImVec2 center, float s
     draw_list->AddText(font, font_size, pos, color, text);
 }
 
+static void DrawSocket(ImDrawList* draw_list, ImVec2 center, float scale, SignalKind kind, bool filled, bool highlighted)
+{
+    const Theme& theme = CurrentTheme();
+    const float s = scale * Unit();
+    const float radius = NodeSize::Socket * s;
+    const ImU32 color = theme.signal[(int)kind];
+    if (highlighted)
+        draw_list->AddCircleFilled(center, radius + 5.0f * s, WithAlpha(color, 0.35f));
+    if (filled)
+    {
+        draw_list->AddCircleFilled(center, radius, color);
+        draw_list->AddCircle(center, radius, theme.node_border, 0, 1.5f * s);
+    }
+    else
+    {
+        draw_list->AddCircleFilled(center, radius, theme.canvas);
+        draw_list->AddCircle(center, radius, theme.signal[(int)SignalKind::Unknown], 0, 2.5f * s);
+    }
+}
+
 void ImGuiNodesInput::Render(ImDrawList* draw_list, ImVec2 offset, float scale, ImGuiNodesState state) const
 {
-    if (state != ImGuiNodesState_Dragging && IS_SET(state_, ImGuiNodesConnectorStateFlag_Hovered) && !IS_SET(state_, ImGuiNodesConnectorStateFlag_ConsideredAsDropTarget))
-    {
-        draw_list->AddRectFilled((area_input_.Min * scale) + offset, (area_input_.Max * scale) + offset, ImColor(1.0f, 1.0f, 1.0f, 0.5f));
-    }
-
-    if (HAS_ANY_FLAG(state_, ImGuiNodesConnectorStateFlag_ConsideredAsDropTarget | ImGuiNodesConnectorStateFlag_Dragging))
-        draw_list->AddRectFilled((area_input_.Min * scale) + offset, (area_input_.Max * scale) + offset, ImColor(1.0f, 1.0f, 1.0f, 0.5f));
+    const Theme& theme = CurrentTheme();
+    const bool target = HAS_ANY_FLAG(state_, ImGuiNodesConnectorStateFlag_ConsideredAsDropTarget | ImGuiNodesConnectorStateFlag_Dragging);
+    const bool hovered = state != ImGuiNodesState_Dragging && IS_SET(state_, ImGuiNodesConnectorStateFlag_Hovered);
 
     if (IS_SET(state_, ImGuiNodesConnectorStateFlag_Selected))
-        draw_list->AddRect((area_input_.Min * scale) + offset, (area_input_.Max * scale) + offset, ImGui::GetColorU32(ImGuiCol_Text, 0.5f), 0.0f, 0, 2.0f * scale);
+        draw_list->AddRect((area_input_.Min * scale) + offset, (area_input_.Max * scale) + offset, theme.selection, 4.0f * scale, 0, 1.5f * scale);
 
-    bool consider_fill = false;
-    consider_fill |= IS_SET(state_, ImGuiNodesConnectorStateFlag_Dragging);
-    consider_fill |= HAS_ALL_FLAGS(state_, ImGuiNodesConnectorStateFlag_Hovered | ImGuiNodesConnectorStateFlag_ConsideredAsDropTarget);
-    consider_fill |= bool(source_node_);
-    if (consider_fill)
-        draw_list->AddCircleFilled((pos_ * scale) + offset, (ImGuiNodesConnectorDotDiameter * 0.5f) * area_name_.GetHeight() * scale, ImColor(ImGui::GetStyle().Colors[ImGuiCol_Text]));
-    draw_list->AddCircle((pos_ * scale) + offset, (ImGuiNodesConnectorDotDiameter * 0.5f) * area_name_.GetHeight() * scale, ImGuiNodes::text_color_);
-    DrawTextScaled(draw_list, (area_name_.Min * scale) + offset, scale, ImGui::GetColorU32(ImGuiNodes::text_color_.Value), name_.c_str());
+    DrawSocket(draw_list, (pos_ * scale) + offset, scale, source_output_ ? source_output_->kind_ : SignalKind::Unknown, source_node_ != NULL, target || hovered);
+    DrawTextScaled(draw_list, (area_name_.Min * scale) + offset, scale, theme.text, name_.c_str());
 }
 
 void ImGuiNodesOutput::TranslateOutput(ImVec2 delta)
@@ -1884,40 +1920,23 @@ ImGuiNodesOutput::ImGuiNodesOutput(const ImGuiNodesIdentifier& name)
 
 void ImGuiNodesOutput::Render(ImDrawList* draw_list, ImVec2 offset, float scale, ImGuiNodesState state) const
 {
-    if (state != ImGuiNodesState_Dragging && IS_SET(state_, ImGuiNodesConnectorStateFlag_Hovered) && !IS_SET(state_, ImGuiNodesConnectorStateFlag_ConsideredAsDropTarget))
-        draw_list->AddRectFilled((area_output_.Min * scale) + offset, (area_output_.Max * scale) + offset, ImColor(1.0f, 1.0f, 1.0f, 0.5f));
-
-    if (HAS_ANY_FLAG(state_, ImGuiNodesConnectorStateFlag_ConsideredAsDropTarget | ImGuiNodesConnectorStateFlag_Dragging))
-        draw_list->AddRectFilled((area_output_.Min * scale) + offset, (area_output_.Max * scale) + offset, ImColor(1.0f, 1.0f, 1.0f, 0.5f));
+    const Theme& theme = CurrentTheme();
+    const bool target = HAS_ANY_FLAG(state_, ImGuiNodesConnectorStateFlag_ConsideredAsDropTarget | ImGuiNodesConnectorStateFlag_Dragging);
+    const bool hovered = state != ImGuiNodesState_Dragging && IS_SET(state_, ImGuiNodesConnectorStateFlag_Hovered);
 
     if (IS_SET(state_, ImGuiNodesConnectorStateFlag_Selected))
-        draw_list->AddRect((area_output_.Min * scale) + offset, (area_output_.Max * scale) + offset, ImGui::GetColorU32(ImGuiCol_Text, 0.5f), 0.0f, 0, 2.0f * scale);
+        draw_list->AddRect((area_output_.Min * scale) + offset, (area_output_.Max * scale) + offset, theme.selection, 4.0f * scale, 0, 1.5f * scale);
 
     if (HAS_ANY_FLAG(state_, ImGuiNodesConnectorStateFlag_Hovered | ImGuiNodesConnectorStateFlag_Selected))
     {
-        ImRect active_btn_rect = area_active_button_;
-        active_btn_rect.Min *= scale;
-        active_btn_rect.Max *= scale;
-        active_btn_rect.Translate(offset);
-
-        bool hovered = active_btn_rect.Contains(ImGui::GetMousePos());
-        ImVec4 btn_color_v = ImGui::GetStyle().Colors[hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button];
-        if (hovered) { btn_color_v.x *= 1.1f; btn_color_v.y *= 1.1f; btn_color_v.z *= 1.1f; }
-        btn_color_v.w = 0.95f;
-        draw_list->AddRectFilled(active_btn_rect.Min, active_btn_rect.Max, ImGui::GetColorU32(btn_color_v), 0.0f);
-        DrawTextCenteredScaled(draw_list, active_btn_rect.GetCenter(), scale, ImGui::GetColorU32(ImGui::GetStyle().Colors[ImGuiCol_Text]), ICON_FA_POWER_OFF, 0.7f);
+        ImRect button(area_active_button_.Min * scale + offset, area_active_button_.Max * scale + offset);
+        draw_list->AddRectFilled(button.Min, button.Max, button.Contains(ImGui::GetMousePos()) ? theme.row_fill : theme.check_off, 3.0f * scale);
+        DrawTextCenteredScaled(draw_list, button.GetCenter(), scale, theme.text, ICON_FA_POWER_OFF, 0.7f);
     }
 
-    bool consider_fill = false;
-    consider_fill |= IS_SET(state_, ImGuiNodesConnectorStateFlag_Dragging);
-    consider_fill |= HAS_ALL_FLAGS(state_, ImGuiNodesConnectorStateFlag_Hovered | ImGuiNodesConnectorStateFlag_ConsideredAsDropTarget);
-    consider_fill |= bool(connections_count_ > 0);
-    if (consider_fill)
-        draw_list->AddCircleFilled((pos_ * scale) + offset, (ImGuiNodesConnectorDotDiameter * 0.5f) * area_name_.GetHeight() * scale, ImColor(ImGui::GetStyle().Colors[ImGuiCol_Text]));
-    draw_list->AddCircle((pos_ * scale) + offset, (ImGuiNodesConnectorDotDiameter * 0.5f) * area_name_.GetHeight() * scale, ImGuiNodes::text_color_);
-
-    ImColor text_color = IS_SET(state_, ImGuiNodesConnectorStateFlag_Inactive) ? ImColor(0.6f, 0.6f, 0.6f, 1.0f) : ImGuiNodes::text_color_;
-    DrawTextScaled(draw_list, (area_name_.Min * scale) + offset, scale, ImGui::GetColorU32(text_color.Value), name_.c_str());
+    const bool inactive = IS_SET(state_, ImGuiNodesConnectorStateFlag_Inactive);
+    DrawSocket(draw_list, (pos_ * scale) + offset, scale, kind_, kind_ != SignalKind::Unknown && !inactive, target || hovered);
+    DrawTextScaled(draw_list, (area_name_.Min * scale) + offset, scale, inactive ? theme.text_dim : theme.text, name_.c_str());
 }
 
 void ImGuiNodesNode::TranslateNode(ImVec2 delta, bool selected_only, bool cascade_embedded)
@@ -1975,46 +1994,42 @@ ImGuiNodesNode::ImGuiNodesNode(const ImGuiNodesIdentifier& name, ImColor color)
 
 void ImGuiNodesNode::BuildNodeGeometry(ImVec2 inputs_size, ImVec2 outputs_size, float min_width)
 {
-    bool has_io = (inputs_size.y > 0.0f || outputs_size.y > 0.0f);
-    if (is_embedded_ && !has_io)
-        body_height_ = 0.0f;
-    else
-        body_height_ = ImMax(inputs_size.y, outputs_size.y) + (ImGuiNodesVSeparation * area_name_.GetHeight());
+    const float u = Unit();
+    const float ports = ImMax(inputs_size.y, outputs_size.y);
+    body_height_ = (ports > 0.0f ? NodeSize::PortTop * u + ports + 4.0f * u : (style_.panel_height > 0.0f ? NodeSize::PortTop * u : 0.0f));
+    if (style_.panel_height > 0.0f)
+        body_height_ += style_.panel_height * u;
+    if (body_height_ > 0.0f || !is_embedded_)
+        body_height_ += NodeSize::Bottom * u;
 
     area_node_.Min = ImVec2(0.0f, 0.0f);
-    area_node_.Max = ImVec2(0.0f, 0.0f);
-    area_node_.Max.x += inputs_size.x + outputs_size.x;
-    area_node_.Max.x += ImGuiNodesHSeparation * area_name_.GetHeight();
-    area_node_.Max.x = ImMax(area_node_.Max.x, area_name_.GetWidth() + (ImGuiNodesHSeparation * area_name_.GetHeight()));
+    area_node_.Max = ImVec2(NodeSize::Width * u, title_height_ + body_height_);
+    area_node_.Max.x = ImMax(area_node_.Max.x, inputs_size.x + outputs_size.x + ImGuiNodesHSeparation * area_name_.GetHeight() - NodeSize::PortRow * u);
+    // icon on the left, status and power on the right
+    area_node_.Max.x = ImMax(area_node_.Max.x, area_name_.GetWidth() + (36.0f + 60.0f) * u);
     area_node_.Max.x = ImMax(area_node_.Max.x, min_width);
-    area_node_.Max.y += title_height_ + body_height_;
 
-    area_name_.Translate(ImVec2((area_node_.GetWidth() - area_name_.GetWidth()) * 0.5f, ((title_height_ - area_name_.GetHeight()) * 0.5f)));
+    area_name_.Translate(ImVec2(36.0f * u, (title_height_ - area_name_.GetHeight()) * 0.5f));
 
-    float add_button_size = title_height_ * 0.6f;
-    area_add_button_.Min = ImVec2(area_node_.Max.x - add_button_size * 0.3f, area_node_.Min.y + (title_height_ - add_button_size) * 0.5f);
-    area_add_button_.Max = area_add_button_.Min + ImVec2(add_button_size, add_button_size);
+    // These show while hovering and sit on the top edge
+    const float button = 20.0f * u;
+    area_add_button_ = ImRect(ImVec2(area_node_.Max.x - button, -button), ImVec2(area_node_.Max.x, 0.0f));
+    area_active_button_ = area_add_button_;
+    area_active_button_.Translate(ImVec2(-button - 2.0f * u, 0.0f));
+    area_trash_button_ = area_active_button_;
+    area_trash_button_.Translate(ImVec2(-button - 2.0f * u, 0.0f));
 
-    area_trash_button_.Min = area_node_.Min - ImVec2(add_button_size * 0.5f, add_button_size * 0.5f);
-    area_trash_button_.Max = area_trash_button_.Min + ImVec2(add_button_size, add_button_size);
-
-    area_active_button_.Min = ImVec2(area_trash_button_.Max.x + add_button_size * 0.2f, area_trash_button_.Min.y);
-    area_active_button_.Max = area_active_button_.Min + ImVec2(add_button_size, add_button_size);
-
-    ImVec2 inputs = area_node_.GetTL();
-    inputs.y += title_height_ + (ImGuiNodesVSeparation * area_name_.GetHeight() * 0.5f);
-    for (size_t input_idx = 0; input_idx < inputs_.size(); ++input_idx)
+    float y = title_height_ + (NodeSize::PortTop + NodeSize::PortRow * 0.5f) * u;
+    for (ImGuiNodesInput& input : inputs_)
     {
-        inputs_[input_idx].TranslateInput(inputs - inputs_[input_idx].area_input_.GetTL());
-        inputs.y += inputs_[input_idx].area_input_.GetHeight();
+        input.TranslateInput(ImVec2(0.0f, y) - input.pos_);
+        y += NodeSize::PortRow * u;
     }
-
-    ImVec2 outputs = area_node_.GetTR();
-    outputs.y += title_height_ + (ImGuiNodesVSeparation * area_name_.GetHeight() * 0.5f);
-    for (size_t output_idx = 0; output_idx < outputs_.size(); ++output_idx)
+    y = title_height_ + (NodeSize::PortTop + NodeSize::PortRow * 0.5f) * u;
+    for (ImGuiNodesOutput& output : outputs_)
     {
-        outputs_[output_idx].TranslateOutput(outputs - outputs_[output_idx].area_output_.GetTR());
-        outputs.y += outputs_[output_idx].area_output_.GetHeight();
+        output.TranslateOutput(ImVec2(area_node_.Max.x, y) - output.pos_);
+        y += NodeSize::PortRow * u;
     }
 }
 
@@ -2028,94 +2043,40 @@ void ImGuiNodesNode::Render(ImDrawList* draw_list, ImVec2 offset, float scale, I
     node_rect.Max *= scale;
     node_rect.Translate(offset);
 
-    ImColor color = color_;
-    ImColor head_color = ImColor(0.f, 0.f, 0.f, 0.15f), body_color = color;
-    body_color.Value.w = 0.9f;		
+    const Theme& theme = CurrentTheme();
+    const float s = scale * Unit();
+    const float rounding = NodeSize::Rounding * s;
+    const bool inactive = IS_SET(state_, ImGuiNodesNodeStateFlag_Inactive);
+    const bool warning = IS_SET(state_, ImGuiNodesNodeStateFlag_Warning), error = IS_SET(state_, ImGuiNodesNodeStateFlag_Error);
+    const bool collapsed = IS_SET(state_, ImGuiNodesNodeStateFlag_Collapsed);
+    const ImRect header(node_rect.Min, ImVec2(node_rect.Max.x, node_rect.Min.y + title_height_ * scale));
 
-    if (IS_SET(state_, ImGuiNodesNodeStateFlag_Warning))
-        head_color = ImGuiNodes::warning_color_;
-    
-    if (IS_SET(state_, ImGuiNodesNodeStateFlag_Error))
-        head_color = ImGuiNodes::error_color_;
+    draw_list->AddRectFilled(node_rect.Min + ImVec2(0.0f, 3.0f) * s, node_rect.Max + ImVec2(0.0f, 5.0f) * s, theme.node_shadow, rounding);
+    draw_list->AddRectFilled(node_rect.Min, node_rect.Max, theme.node_body, rounding);
+    draw_list->AddRectFilled(header.Min, header.Max, inactive || is_bypassed_ ? theme.header_off : theme.category[(int)style_.category], rounding,
+                             collapsed ? ImDrawFlags_RoundCornersAll : ImDrawFlags_RoundCornersTop);
+    if (!collapsed && body_height_ + embedded_area_height_ > 0.0f)
+        draw_list->AddRectFilled(ImVec2(header.Min.x, header.Max.y), ImVec2(header.Max.x, header.Max.y + NodeSize::Stripe * s), theme.stripe[style_.stripe % IM_ARRAYSIZE(theme.stripe)]);
+    draw_list->AddRect(node_rect.Min, node_rect.Max, theme.node_border, rounding, 0, 1.5f * s);
 
-    if (IS_SET(state_, ImGuiNodesNodeStateFlag_Inactive))
-    {
-        body_color = ImColor(0.5f, 0.5f, 0.5f, 0.9f);
-        head_color = ImColor(0.3f, 0.3f, 0.3f, 0.5f);
-    }
-
-    const ImVec2 outline(3.0f * scale, 3.0f * scale);
-
-    if (IS_SET(state_, ImGuiNodesNodeStateFlag_Disabled))
-    {
-        body_color.Value.w = 0.25f;
-
-        if (IS_SET(state_, ImGuiNodesNodeStateFlag_Collapsed))
-            head_color.Value.w = 0.25f;
-    }
-
-    draw_list->AddRectFilled(node_rect.Min, node_rect.Max, body_color);
-
-    const ImVec2 head = node_rect.GetTR() + ImVec2(0.0f, title_height_ * scale);
-    draw_list->AddRectFilled(node_rect.Min, head, head_color);	
-
-    if (IS_SET(state_, ImGuiNodesNodeStateFlag_Disabled))
-    {
-        IM_ASSERT(!node_rect.IsInverted());
-
-        const float separation = 15.0f * scale;
-
-        for (float line = separation; ; line += separation)
-        {
-            ImVec2 start = node_rect.Min + ImVec2(0.0f, line);
-            ImVec2 stop = node_rect.Min + ImVec2(line, 0.0f);
-
-            if (start.y > node_rect.Max.y)
-                start = ImVec2(start.x + (start.y - node_rect.Max.y), node_rect.Max.y);
-
-            if (stop.x > node_rect.Max.x)
-                stop = ImVec2(node_rect.Max.x, stop.y + (stop.x - node_rect.Max.x));
-
-            if (start.x > node_rect.Max.x)
-                break;
-
-            if (stop.y > node_rect.Max.y)
-                break;
-
-            draw_list->AddLine(start, stop, body_color, 3.0f * scale);
-        }
-    }
-
-    if (!IS_SET(state_, ImGuiNodesNodeStateFlag_Collapsed))
-    {
-        for (size_t input_idx = 0; input_idx < inputs_.size(); ++input_idx)
-            inputs_[input_idx].Render(draw_list, offset, scale, state);
-
-        for (size_t output_idx = 0; output_idx < outputs_.size(); ++output_idx)
-            outputs_[output_idx].Render(draw_list, offset, scale, state);
-
-        // Draw separator line between I/O area and embedded children area
-        if (!embedded_children_.empty() && embedded_area_height_ > 0.0f)
-        {
-            float sep_y = (area_node_.Min.y + title_height_ + body_height_) * scale;
-            ImVec2 sep_left(node_rect.Min.x + 4.0f * scale, offset.y + sep_y);
-            ImVec2 sep_right(node_rect.Max.x - 4.0f * scale, offset.y + sep_y);
-            ImColor sep_color = ImColor(1.0f, 1.0f, 1.0f, 0.15f);
-            draw_list->AddLine(sep_left, sep_right, sep_color, 1.0f * scale);
-        }
-    }
-
-    DrawTextScaled(draw_list, (area_name_.Min * scale) + offset, scale, ImGui::GetColorU32(ImGuiNodes::text_color_.Value), name_.c_str());
-
-    ImVec4 text_color = ImGui::GetStyle().Colors[ImGuiCol_Text];
-    ImColor border_color = text_color;
-    border_color.Value.w = UsingImGuiLightStyle() ? 0.5f : 0.2f;
-    draw_list->AddRect(node_rect.Min - outline * 0.5f, node_rect.Max + outline * 0.5f, border_color, 0, 0, 3.0f * scale);
-
+    // Status is an outline and an icon, so it does not hide what kind of node this is.
     if (HAS_ANY_FLAG(state_, ImGuiNodesNodeStateFlag_MarkedForSelection | ImGuiNodesNodeStateFlag_Selected))
+        draw_list->AddRect(node_rect.Min - ImVec2(3.0f, 3.0f) * s, node_rect.Max + ImVec2(3.0f, 3.0f) * s, theme.selection, rounding + 2.0f * s, 0, 2.0f * s);
+    else if (warning || error)
+        draw_list->AddRect(node_rect.Min - ImVec2(3.0f, 3.0f) * s, node_rect.Max + ImVec2(3.0f, 3.0f) * s, error ? theme.error : theme.warning, rounding + 2.0f * s, 0, 2.0f * s);
+
+    DrawTextCenteredScaled(draw_list, header.Min + ImVec2(20.0f, NodeSize::Header * 0.5f) * s, scale, theme.header_text, CategoryIcon(style_.category));
+    DrawTextScaled(draw_list, (area_name_.Min * scale) + offset, scale, theme.header_text, style_.title.c_str());
+    if (warning || error)
+        DrawTextCenteredScaled(draw_list, ImVec2(header.Max.x - 46.0f * s, header.GetCenter().y), scale, error ? IM_COL32(255, 205, 200, 255) : IM_COL32(255, 210, 122, 255),
+                               error ? ICON_FA_CIRCLE_EXCLAMATION : ICON_FA_TRIANGLE_EXCLAMATION);
+
+    if (!collapsed)
     {
-        ImColor selection_color = ImGui::GetStyle().Colors[ImGuiCol_NavHighlight];
-        draw_list->AddRect(node_rect.Min - outline*1.5f, node_rect.Max + outline*1.5f, selection_color, 0, 0, 3.0f * scale);
+        for (const ImGuiNodesInput& input : inputs_)
+            input.Render(draw_list, offset, scale, state);
+        for (const ImGuiNodesOutput& output : outputs_)
+            output.Render(draw_list, offset, scale, state);
     }
 
     if (IS_SET(state_, ImGuiNodesNodeStateFlag_Hovered))
@@ -2128,7 +2089,7 @@ void ImGuiNodesNode::Render(ImDrawList* draw_list, ImVec2 offset, float scale, I
         ImVec4 btn_color_v = ImGui::GetStyle().Colors[hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button];
         if (hovered) { btn_color_v.x *= 1.1f; btn_color_v.y *= 1.1f; btn_color_v.z *= 1.1f; }
         btn_color_v.w = 0.95f;
-        draw_list->AddRectFilled(active_btn_rect.Min, active_btn_rect.Max, ImGui::GetColorU32(btn_color_v), 0.0f);
+        draw_list->AddRectFilled(active_btn_rect.Min, active_btn_rect.Max, ImGui::GetColorU32(btn_color_v), 4.0f * s);
         DrawTextCenteredScaled(draw_list, active_btn_rect.GetCenter(), scale, ImGui::GetColorU32(ImGui::GetStyle().Colors[ImGuiCol_Text]), ICON_FA_POWER_OFF, 0.75f);
 
         ImRect trash_btn_rect = area_trash_button_;
@@ -2139,8 +2100,8 @@ void ImGuiNodesNode::Render(ImDrawList* draw_list, ImVec2 offset, float scale, I
         btn_color_v = ImGui::GetStyle().Colors[hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button];
         if (hovered) { btn_color_v.x *= 1.1f; btn_color_v.y *= 1.1f; btn_color_v.z *= 1.1f; }
         btn_color_v.w = 0.95f;
-        draw_list->AddRectFilled(trash_btn_rect.Min, trash_btn_rect.Max, ImGui::GetColorU32(btn_color_v), 0.0f);
-        DrawTextCenteredScaled(draw_list, trash_btn_rect.GetCenter(), scale, ImGui::GetColorU32(ImVec4(0.8f, 0.1f, 0.1f, 1.0f)), ICON_FA_XMARK, 0.95f);
+        draw_list->AddRectFilled(trash_btn_rect.Min, trash_btn_rect.Max, ImGui::GetColorU32(btn_color_v), 4.0f * s);
+        DrawTextCenteredScaled(draw_list, trash_btn_rect.GetCenter(), scale, theme.error, ICON_FA_XMARK, 0.95f);
 
         ImRect add_button_rect = area_add_button_;
         add_button_rect.Min *= scale;
@@ -2150,9 +2111,19 @@ void ImGuiNodesNode::Render(ImDrawList* draw_list, ImVec2 offset, float scale, I
         btn_color_v = ImGui::GetStyle().Colors[hovered ? ImGuiCol_ButtonHovered : ImGuiCol_Button];
         if (hovered) { btn_color_v.x *= 1.1f; btn_color_v.y *= 1.1f; btn_color_v.z *= 1.1f; }
         btn_color_v.w = 0.95f;
-        draw_list->AddRectFilled(add_button_rect.Min, add_button_rect.Max, ImGui::GetColorU32(btn_color_v), 0.0f);
+        draw_list->AddRectFilled(add_button_rect.Min, add_button_rect.Max, ImGui::GetColorU32(btn_color_v), 4.0f * s);
         DrawTextCenteredScaled(draw_list, add_button_rect.GetCenter(), scale, ImGui::GetColorU32(ImGui::GetStyle().Colors[ImGuiCol_Text]), ICON_FA_PLUS, 1.2f);
     }
+}
+
+void ImGuiNodes::RenderWire(ImVec2 input, ImVec2 output, ImU32 color, float alpha)
+{
+    ImDrawList* draw_list = ImGui::GetWindowDrawList();
+    const float s = scale_ * Unit();
+    const float bend = ImMax(40.0f * s, ImAbs(input.x - output.x) * 0.5f);
+    const ImVec2 b = output + ImVec2(bend, 0.0f), c = input - ImVec2(bend, 0.0f);
+    draw_list->AddBezierCubic(output, b, c, input, WithAlpha(CurrentTheme().wire_outline, alpha), 6.0f * s);
+    draw_list->AddBezierCubic(output, b, c, input, WithAlpha(color, alpha), 3.0f * s);
 }
 
 void ImGuiNodes::RenderConnection(ImVec2 p1, ImVec2 p4, ImColor color, float thickness)
@@ -2617,12 +2588,12 @@ void ImGuiNodes::ClearAllConnectorSelections()
 
 void ImGuiNodes::SaveSettings(ImGuiTextBuffer* buf)
 {
-    buf->appendf("View=%.0f,%.0f,%.3f\n", scroll_.x, scroll_.y, scale_);
+    buf->appendf("Canvas=%.0f,%.0f,%.3f,%d\n", scroll_.x, scroll_.y, scale_, show_legend_ ? 1 : 0);
 
     for (const auto* node : nodes_)
     {
         ImVec2 pos = node->area_node_.GetCenter();
-        buf->appendf("Node=%s,%.0f,%.0f\n", node->uid_.c_str(), pos.x, pos.y);
+        buf->appendf("Block=%s,%.0f,%.0f\n", node->uid_.c_str(), pos.x, pos.y);
         if (node->is_embedded_ && node->parent_node_)
             buf->appendf("Embed=%s,%s\n", node->uid_.c_str(), node->parent_node_->uid_.c_str());
     }
@@ -2630,7 +2601,7 @@ void ImGuiNodes::SaveSettings(ImGuiTextBuffer* buf)
     {
         if (nodes_by_uid_.find(uid) == nodes_by_uid_.end())
         {
-             buf->appendf("Node=%s,%.0f,%.0f\n", uid.c_str(), entry.pos.x, entry.pos.y);
+             buf->appendf("Block=%s,%.0f,%.0f\n", uid.c_str(), entry.pos.x, entry.pos.y);
              if (!entry.embedded_parent_uid.empty())
                  buf->appendf("Embed=%s,%s\n", uid.c_str(), entry.embedded_parent_uid.c_str());
         }
@@ -2640,8 +2611,10 @@ void ImGuiNodes::SaveSettings(ImGuiTextBuffer* buf)
 void ImGuiNodes::LoadSettings(const char* line)
 {
     float sx, sy, s;
-    if (sscanf(line, "View=%f,%f,%f", &sx, &sy, &s) == 3)
+    int legend = 1;
+    if (sscanf(line, "Canvas=%f,%f,%f,%d", &sx, &sy, &s, &legend) == 4)
     {
+        show_legend_ = legend != 0;
         scroll_.x = sx;
         scroll_.y = sy;
         scale_ = std::clamp(s, 0.1f, 3.0f);
@@ -2650,7 +2623,7 @@ void ImGuiNodes::LoadSettings(const char* line)
 
     char uid[256];
     float x, y;
-    if (sscanf(line, "Node=%[^,],%f,%f", uid, &x, &y) == 3)
+    if (sscanf(line, "Block=%[^,],%f,%f", uid, &x, &y) == 3)
     {
         node_cache_[uid] = { ImVec2(x, y), ImColor(0, 0, 0, 0), false, "" };
     }
@@ -2664,6 +2637,157 @@ void ImGuiNodes::LoadSettings(const char* line)
         else
             node_cache_[child_uid] = { ImVec2(0, 0), ImColor(0, 0, 0, 0), false, parent_uid };
     }
+}
+
+// Sources on the left, every block to the right of the one that feeds it. A tree is a device or block with the nodes under it.
+void ImGuiNodes::PlaceTreesInSignalOrder(const std::vector<ImGuiNodesNode*>& roots)
+{
+    const auto root_of = [](ImGuiNodesNode* node)
+    {
+        while (node->parent_node_)
+            node = node->parent_node_;
+        return node;
+    };
+
+    std::unordered_map<ImGuiNodesNode*, ImRect> bounds;
+    std::vector<std::pair<ImGuiNodesNode*, ImGuiNodesNode*>> wires;
+    for (int i = 0; i < nodes_.size(); ++i)
+    {
+        ImGuiNodesNode* node = nodes_[i];
+        ImGuiNodesNode* root = root_of(node);
+        if (auto [it, is_new] = bounds.emplace(root, node->area_node_); !is_new)
+            it->second.Add(node->area_node_);
+        for (const ImGuiNodesInput& input : node->inputs_)
+            if (input.source_node_ && root_of(input.source_node_) != root)
+                wires.emplace_back(root_of(input.source_node_), root);
+    }
+
+    // As many rounds as there are trees reaches the longest chain and stops on a loop.
+    std::unordered_map<ImGuiNodesNode*, int> column;
+    for (size_t round = 0; round < roots.size(); ++round)
+        for (const auto& [from, to] : wires)
+            column[to] = ImMin(ImMax(column[to], column[from] + 1), (int)roots.size() - 1);
+
+    std::vector<float> widths(roots.size() + 1, 0.0f), next_y(roots.size() + 1, 100.0f);
+    for (ImGuiNodesNode* root : roots)
+        widths[column[root]] = ImMax(widths[column[root]], bounds[root].GetWidth());
+
+    const float gap = 64.0f * Unit();
+    for (ImGuiNodesNode* root : roots)
+    {
+        const int c = column[root];
+        float x = 100.0f;
+        for (int i = 0; i < c; ++i)
+            x += widths[i] + gap;
+        const ImVec2 delta = ImVec2(x, next_y[c]) - bounds[root].Min;
+        for (int i = 0; i < nodes_.size(); ++i)
+            if (!nodes_[i]->is_embedded_ && root_of(nodes_[i]) == root)
+                nodes_[i]->TranslateNode(delta);
+        next_y[c] += bounds[root].GetHeight() + 40.0f * Unit();
+    }
+}
+
+void ImGuiNodes::FitView()
+{
+    if (nodes_.empty())
+        return;
+    ImRect all = nodes_[0]->area_node_;
+    for (int i = 1; i < nodes_.size(); ++i)
+        all.Add(nodes_[i]->area_node_);
+    const ImVec2 margin = ImVec2(40.0f, 40.0f) * Unit();
+    const ImVec2 room = nodes_imgui_window_size_ - margin * 2.0f;
+    scale_ = std::clamp(ImMin(room.x / all.GetWidth(), room.y / all.GetHeight()), 0.3f, 1.0f);
+    minimap_preview_scale_ = scale_;
+    // Centred from side to side, near the top, because the legend and the map are at the bottom
+    scroll_.x = (nodes_imgui_window_size_.x - all.GetWidth() * scale_) * 0.5f - all.Min.x * scale_;
+    scroll_.y = ImMin(margin.y * 1.5f, (nodes_imgui_window_size_.y - all.GetHeight() * scale_) * 0.5f) - all.Min.y * scale_;
+}
+
+ImVec2 ImGuiNodes::PanelPosition(const ImGuiNodesNode* node) const
+{
+    const ImVec2 canvas = (mouse_ - nodes_imgui_window_pos_ - scroll_) / scale_;
+    return (canvas - node->area_node_.Min) / Unit();
+}
+
+void ImGuiNodes::SetStyle(const ImGuiNodesUid& uid, const ImGuiNodesStyle& style)
+{
+    if (auto it = nodes_by_uid_.find(uid); it != nodes_by_uid_.end())
+    {
+        ImGuiNodesNode* node = it->second;
+        const ImVec2 center = node->area_node_.GetCenter();
+        node->style_ = style;
+        RebuildSingleNodeGeometry(node);
+        node->TranslateNode(center - node->area_node_.GetCenter(), false, false);
+    }
+}
+
+void ImGuiNodes::SetBypassed(const ImGuiNodesUid& uid, bool bypassed)
+{
+    if (auto it = nodes_by_uid_.find(uid); it != nodes_by_uid_.end())
+        it->second->is_bypassed_ = bypassed;
+}
+
+void ImGuiNodes::SetOutputKind(const ImGuiNodesUid& output_uid, SignalKind kind)
+{
+    if (auto it = outputs_by_uid_.find(output_uid); it != outputs_by_uid_.end())
+        it->second.output->kind_ = kind;
+}
+
+void ImGuiNodes::RenderLegend()
+{
+    const Theme& theme = CurrentTheme();
+    const float u = Unit();
+    const ImVec2 size = show_legend_ ? ImVec2(420.0f, 196.0f) * u : ImVec2(84.0f, 30.0f) * u;
+    if (nodes_imgui_window_size_.x < size.x + 40.0f * u || nodes_imgui_window_size_.y < size.y + 40.0f * u)
+        return;
+
+    ImGui::SetCursorScreenPos(ImVec2(nodes_imgui_window_pos_.x + 16.0f * u, nodes_imgui_window_pos_.y + nodes_imgui_window_size_.y - size.y - 16.0f * u));
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, 8.0f * u);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::GetStyleColorVec4(ImGuiCol_PopupBg));
+    if (ImGui::BeginChild("Legend", size, ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
+    {
+        ImDrawList* draw_list = ImGui::GetWindowDrawList();
+        const ImVec2 at = ImGui::GetWindowPos();
+        if (!show_legend_)
+        {
+            if (ImGui::InvisibleButton("Show", size))
+                show_legend_ = true;
+            draw_list->AddText(at + ImVec2(14.0f, 8.0f) * u, ImGui::IsItemHovered() ? theme.text : theme.text_dim, "Legend");
+        }
+        else
+        {
+            const auto text = [&](float x, float y, ImU32 color, const char* what) { draw_list->AddText(at + ImVec2(x, y) * u, color, what); };
+            text(14.0f, 10.0f, theme.text, "Legend");
+            ImGui::SetCursorPos(ImVec2(size.x - 52.0f * u, 4.0f * u));
+            if (ImGui::InvisibleButton("Hide", ImVec2(46.0f, 24.0f) * u))
+                show_legend_ = false;
+            text(420.0f - 44.0f, 10.0f, ImGui::IsItemHovered() ? theme.text : theme.text_dim, "Hide");
+
+            for (int i = 0; i < 5; ++i)
+            {
+                const float y = 34.0f + i * 23.0f;
+                draw_list->AddRectFilled(at + ImVec2(14.0f, y) * u, at + ImVec2(36.0f, y + 19.0f) * u, theme.category[i], 4.0f * u);
+                DrawTextCenteredScaled(draw_list, at + ImVec2(25.0f, y + 9.5f) * u, 1.0f, theme.header_text, CategoryIcon((NodeCategory)i), 0.85f);
+                text(44.0f, y + 2.0f, theme.text, CategoryName((NodeCategory)i));
+                DrawSocket(draw_list, at + ImVec2(222.0f, y + 9.5f) * u, 0.85f, (SignalKind)i, i != (int)SignalKind::Unknown, false);
+                text(238.0f, y + 2.0f, theme.text, SignalKindName((SignalKind)i));
+            }
+
+            const float y = 164.0f;
+            const ImU32 colors[] = {theme.scope_in, theme.change_small, theme.change_medium, theme.change_strong};
+            const char* names[] = {"What it gets", "Small change", "Medium", "Strong"};
+            const float x[] = {14.0f, 130.0f, 250.0f, 340.0f};
+            for (int i = 0; i < 4; ++i)
+            {
+                draw_list->AddRectFilled(at + ImVec2(x[i], y + 5.0f) * u, at + ImVec2(x[i] + 18.0f, y + 9.0f) * u, colors[i], 2.0f * u);
+                text(x[i] + 24.0f, y, theme.text, names[i]);
+            }
+        }
+    }
+    ImGui::EndChild();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
 }
 
 void ImGuiNodes::BeginBatchAdd()
@@ -2759,7 +2883,7 @@ void ImGuiNodes::EndBatchAdd()
             fprintf(stderr, "[Layout]   '%s' has %d children\n", uid.c_str(), (int)kids.size());
     }
 
-    float horizontal_spacing = 250.0f;
+    float horizontal_spacing = 300.0f * Unit();
     float vertical_spacing = 20.0f;
     float start_x = 100.0f;
 
@@ -2884,6 +3008,8 @@ void ImGuiNodes::EndBatchAdd()
         current_y += subtree_heights[root->uid_] + vertical_spacing;
     }
 
+    PlaceTreesInSignalOrder(root_nodes);
+
     // Restore cached positions for nodes that have them (skip embedded — they follow parent)
     int restored = 0;
     for (int i = 0; i < (int)nodes_.size(); ++i)
@@ -2903,6 +3029,8 @@ void ImGuiNodes::EndBatchAdd()
         }
     }
     fprintf(stderr, "[Layout] Restored %d/%d nodes from cache\n", restored, (int)nodes_.size());
+    if (restored == 0)
+        fit_view_ = true;
 
     // Resolve overlaps per column (skip embedded nodes — they are inside their parents).
     std::unordered_map<int, std::vector<ImGuiNodesNode*>> columns;
@@ -3001,12 +3129,12 @@ void ImGuiNodes::RenderMinimap(ImDrawList* draw_list)
         ImVec2 min = (node_rect.Min - world_bounds.Min) * mm_scale + mm_offset;
         ImVec2 max = (node_rect.Max - world_bounds.Min) * mm_scale + mm_offset;
 
-        ImColor color = node->color_;
+        ImColor color = node->is_bypassed_ ? CurrentTheme().header_off : CurrentTheme().category[(int)node->style_.category];
 
         if (IS_SET(node->state_, ImGuiNodesNodeStateFlag_Warning))
-            color = ImGuiNodes::warning_color_;
+            color = CurrentTheme().warning;
         if (IS_SET(node->state_, ImGuiNodesNodeStateFlag_Error))
-            color = ImGuiNodes::error_color_;
+            color = CurrentTheme().error;
 
         color.Value.w = 0.8f;
         if (IS_SET(node->state_, ImGuiNodesNodeStateFlag_Inactive))

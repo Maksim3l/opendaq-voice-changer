@@ -1,0 +1,106 @@
+#pragma once
+#include "nodes.h"
+#include "signal_tap.h"
+#include "theme.h"
+#include <opendaq/opendaq.h>
+#include <functional>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+SignalKind GetSignalKind(const daq::DataDescriptorPtr& descriptor);
+NodeCategory GetNodeCategory(const daq::ComponentPtr& component);
+// The name of the block type, with a number when there are several, unless the user renamed the component
+std::string GetNodeTitle(const daq::ComponentPtr& component);
+
+// What sits on the nodes under the sockets: scope, common properties and level meter.
+// Everything comes from what the component declares, there is no list of known blocks.
+class NodePanels
+{
+public:
+    void Clear();
+    // Returns the height the panel needs at 100 % zoom
+    float Add(const std::string& uid, const daq::ComponentPtr& component);
+    // Connects the scopes to the signals the components have now
+    void ConnectSignals();
+    void OnDescriptorChanged(const std::string& signal_id);
+    // Reads new samples and property values. Call once per frame.
+    void Update();
+
+    bool IsBypassed(const std::string& uid) const;
+
+    // Positions are in pixels at 100 % zoom from the top left corner of the node
+    bool Hit(const std::string& uid, ImVec2 pos, float width) const;
+    void Press(const std::string& uid, ImVec2 pos, float width, bool is_double);
+    void Drag(const std::string& uid, ImVec2 pos, float width);
+    void Release(const std::string& uid, ImVec2 pos, float width);
+    void Draw(const std::string& uid, ImDrawList* draw_list, ImRect node, float scale, ImVec2 mouse, bool hovered, bool dimmed);
+    // Dropdowns and value fields. Call inside the Nodes window.
+    void RenderPopups();
+
+    std::function<void(const std::string&)> on_error;
+
+private:
+    struct Row
+    {
+        enum class Type { Slider, Switch, Choice, Value } type;
+        std::string property;
+        std::string label;
+        std::string unit;
+        daq::CoreType core_type;
+        bool read_only = false;
+        double low = 0.0, high = 1.0;
+        double value = 0.0;
+        double initial = 0.0;
+        std::string text;
+        std::vector<std::pair<int64_t, std::string>> choices;
+    };
+
+    struct Panel
+    {
+        daq::ComponentPtr component;
+        std::vector<Row> rows;
+        int hidden_rows = 0;
+        float top = 0.0f; // where the panel starts, under the sockets
+        bool has_bypass = false;
+        bool bypassed = false;
+        bool has_scope = false;
+        bool has_input = false;
+        bool has_level = false;
+        std::string in_id, out_id;
+        std::shared_ptr<SignalTap> in, out;
+
+        float window_ms = 50.0f;
+        std::vector<float> in_samples, out_samples;
+        float shown_ms = 0.0f;
+        float gain = 0.0f;
+        double last_scope = 0.0;
+    };
+
+    struct Target
+    {
+        enum class Kind { None, Bypass, Scope, Row } kind = Kind::None;
+        int row = -1;
+    };
+
+    Target Find(const Panel& panel, ImVec2 pos, float width) const;
+    float RowsTop(const Panel& panel) const { return panel.top + (panel.has_scope ? NodeSize::Scope + NodeSize::ScopeGap : 0.0f); }
+    void ReadValues(Panel& panel);
+    void CaptureScope(Panel& panel);
+    void Write(Panel& panel, Row& row, double value);
+    void WriteObject(Panel& panel, Row& row, const daq::BaseObjectPtr& value);
+    void DrawScope(Panel& panel, ImDrawList* draw_list, ImRect rect, float scale, float alpha, bool hovered);
+    std::shared_ptr<SignalTap> TapFor(const daq::SignalPtr& signal, std::string& id);
+
+    std::unordered_map<std::string, Panel> panels_;
+    std::unordered_map<std::string, Panel> old_panels_; // until ConnectSignals, so a rebuild keeps the traces
+    std::unordered_map<std::string, std::weak_ptr<SignalTap>> taps_;
+    double last_values_ = -1.0;
+
+    Target pressed_;
+    std::string popup_uid_;
+    int popup_row_ = -1;
+    bool open_popup_ = false;
+    char popup_text_[512] = {};
+};

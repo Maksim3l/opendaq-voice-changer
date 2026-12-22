@@ -4,6 +4,7 @@
 
 #include "imgui.h"
 #include "imgui_internal.h"
+#include "theme.h"
 #include <vector>
 #include <string>
 #include <optional>
@@ -52,6 +53,7 @@ enum ImGuiNodesState_
     ImGuiNodesState_DraggingInput,
     ImGuiNodesState_DraggingOutput,
     ImGuiNodesState_DraggingParentConnection,
+    ImGuiNodesState_UsingPanel,
     ImGuiNodesState_Selecting
 };
 
@@ -62,14 +64,8 @@ typedef unsigned int ImGuiNodesNodeState;
 typedef unsigned int ImGuiNodesState;
 
 // connector text name heights factors
-constexpr float ImGuiNodesConnectorDotDiameter = 0.7f; // connectors dot diameter
-constexpr float ImGuiNodesConnectorDotPadding = 0.35f; // connectors dot left/right sides padding
-constexpr float ImGuiNodesConnectorDistance = 1.5f; // vertical distance between connectors centers
-
-// title text name heights factors
+// The sizes themselves are in theme.h, for a text height of 14 pixels
 constexpr float ImGuiNodesHSeparation = 1.7f; // extra horizontal separation inbetween IOs
-constexpr float ImGuiNodesVSeparation = 1.5f; // total IOs area separation from title and node bottom edge
-constexpr float ImGuiNodesTitleHight = 2.0f;
 
 struct ImGuiNodesNode;
 struct ImGuiNodesInput;
@@ -90,6 +86,13 @@ struct ImGuiNodesCallbacks
     std::function<void(const ImGuiNodesUid&)> on_signal_active_toggle;
     std::function<void(const ImGuiNodesUid&, std::optional<ImVec2>)> on_input_dropped;
     std::function<void(ImVec2)> on_empty_space_click;
+
+    // The panel under the sockets. Positions are in pixels at 100 % zoom from the top left corner of the node.
+    std::function<bool(const ImGuiNodesUid&, ImVec2 pos, float width)> panel_hit;
+    std::function<void(const ImGuiNodesUid&, ImVec2 pos, float width, bool is_double)> on_panel_press;
+    std::function<void(const ImGuiNodesUid&, ImVec2 pos, float width)> on_panel_drag;
+    std::function<void(const ImGuiNodesUid&, ImVec2 pos, float width)> on_panel_release;
+    std::function<void(const ImGuiNodesUid&, ImDrawList*, ImRect node, float scale, ImVec2 mouse, bool hovered, bool dimmed)> draw_panel;
 };
 
 struct ImGuiNodesIdentifier
@@ -102,6 +105,16 @@ struct ImGuiNodesIdentifier
     ImGuiNodesIdentifier(const char* name) : ImGuiNodesIdentifier(std::string(name)) { }
 private:
     static unsigned int id_counter_;
+};
+
+// How a node looks. The colours themselves come from theme.h.
+struct ImGuiNodesStyle
+{
+    std::string title;
+    std::string details; // shown when hovering the icon
+    NodeCategory category = NodeCategory::Effect;
+    int stripe = 0;             // which parent device
+    float panel_height = 0.0f;  // at 100 % zoom
 };
 
 struct ImGuiNodesInput
@@ -125,6 +138,7 @@ struct ImGuiNodesInput
 struct ImGuiNodesOutput
 {
     ImGuiNodesUid uid_;
+    SignalKind kind_ = SignalKind::Unknown;
 
     ImVec2 pos_;
     ImRect area_output_;
@@ -160,6 +174,8 @@ struct ImGuiNodesNode
     ImGuiNodesNodeState state_;
     std::string name_;
     ImColor color_;
+    ImGuiNodesStyle style_;
+    bool is_bypassed_ = false;
     std::string warning_message_;
     std::string error_message_;
     std::vector<ImGuiNodesInput> inputs_;
@@ -202,6 +218,11 @@ public:
     void SetError(const ImGuiNodesUid& uid, const std::string& message);
     void SetOk(const ImGuiNodesUid& uid);
     void SetActive(const ImGuiNodesUid& uid, bool active);
+    // Rebuilds the node around its centre. Call before embedding other nodes in it.
+    void SetStyle(const ImGuiNodesUid& uid, const ImGuiNodesStyle& style);
+    void SetBypassed(const ImGuiNodesUid& uid, bool bypassed);
+    void SetOutputKind(const ImGuiNodesUid& output_uid, SignalKind kind);
+    void FitView();
     void SetSelectedNodes(const std::vector<ImGuiNodesUid>& selected_ids);
     void MoveSelectedNodesIntoView();
     void ClearNodeConnections(const ImGuiNodesUid& node_uid);
@@ -214,12 +235,6 @@ public:
     void SaveSettings(ImGuiTextBuffer* buf);
     void LoadSettings(const char* line);
 
-    static constexpr ImColor text_color_ = ImColor(0xff000000);
-    static constexpr ImColor connection_color_ = ImColor(0xffffffff);
-    static constexpr ImColor parent_connection_color_ = ImColor(0x20ffffff);
-    static constexpr ImColor warning_color_ = ImColor(0xff0060ff);
-    static constexpr ImColor error_color_ = ImColor(0xff0719eb);
-
 private:
     ImVec2 nodes_imgui_window_pos_;
     ImVec2 nodes_imgui_window_size_;
@@ -228,6 +243,10 @@ private:
     ImGuiNodesState state_;
     ImVec2 scroll_;
     float scale_;
+    bool fit_view_ = false;
+    int still_frames_ = 0;
+    ImVec2 last_canvas_size_;
+    bool show_legend_ = true;
 
     ImRect active_dragging_selection_area_;
     ImVec4 active_dragging_connection_;
@@ -275,7 +294,11 @@ private:
     void UpdateCanvasGeometry(ImDrawList* draw_list);
     ImGuiNodesNode* UpdateNodesFromCanvas();
     void RenderConnection(ImVec2 p1, ImVec2 p4, ImColor color, float thickness = 1.5f);
+    void RenderWire(ImVec2 input, ImVec2 output, ImU32 color, float alpha);
     void RenderMinimap(ImDrawList* draw_list);
+    void RenderLegend();
+    void PlaceTreesInSignalOrder(const std::vector<ImGuiNodesNode*>& roots);
+    ImVec2 PanelPosition(const ImGuiNodesNode* node) const;
     inline bool SortSelectedNodesOrder();
     void ClearAllConnectorSelections();
     ImVec2 UpdateEdgeScrolling();

@@ -9,6 +9,7 @@
 #include "imgui_impl_opengl3.h"
 #include "opendaq_control.h"
 #include "nodes.h"
+#include "picture.h"
 #include <SDL.h>
 #include <SDL_opengl.h>
 #include <opendaq/version.h>
@@ -55,6 +56,7 @@ int main(int argc, char** argv)
 {
     std::string connection_string;
     bool light_mode = false;
+    PictureRun picture;
     for (int i = 1; i < argc; i++)
     {
         std::string arg = argv[i];
@@ -74,6 +76,14 @@ int main(int argc, char** argv)
         {
             light_mode = true;
         }
+        else if (arg == "--picture" && i + 1 < argc)
+        {
+            picture.file = argv[++i];
+        }
+        else if (arg == "--picture-input" && i + 1 < argc)
+        {
+            picture.ReadInput(argv[++i]);
+        }
         else if (arg == "--help" || arg == "-h")
         {
             printf("Usage: %s [options]\n", argv[0]);
@@ -81,6 +91,8 @@ int main(int argc, char** argv)
             printf("  --connection-string, -c <string>   Connect directly to a device (usually daq.nd://<ip>).\n");
             printf("                                     \"demo\" and \"voice\" open an example graph instead.\n");
             printf("  --light-mode                       Use light theme instead of dark theme.\n");
+            printf("  --picture <file.bmp>               Save a picture of the app after a few seconds, without showing a window, and exit.\n");
+            printf("  --picture-input <steps>            Mouse for that picture: \"seconds,x,y,button;...\", button is 1 while held.\n");
             printf("  --version, -v                      Display program and openDAQ version.\n");
             printf("  --help, -h                         Show this help message.\n");
             return 0;
@@ -142,7 +154,12 @@ int main(int argc, char** argv)
 #ifndef NDEBUG
     SDL_Window* window = SDL_CreateWindow("floating openDAQ Graph GUI", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 2200, 1600, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
 #else
-    SDL_Window* window = SDL_CreateWindow("openDAQ Graph GUI", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1200, 800, SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI);
+    // Large enough to read a chain of blocks, but never larger than the screen
+    SDL_Rect screen{0, 0, 1280, 800};
+    SDL_GetDisplayUsableBounds(0, &screen);
+    const int start_w = picture.IsOn() ? 1760 : std::min(1760, screen.w * 95 / 100), start_h = picture.IsOn() ? 990 : std::min(990, screen.h * 90 / 100);
+    SDL_Window* window = SDL_CreateWindow("openDAQ Graph GUI", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, start_w, start_h,
+                                          SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_ALLOW_HIGHDPI | (picture.IsOn() ? SDL_WINDOW_HIDDEN : 0));
 #endif
     if (!window)
     {
@@ -168,6 +185,8 @@ int main(int argc, char** argv)
     ImSearch::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    if (picture.IsOn())
+        io.IniFilename = nullptr; // leave the saved layout alone
 
     std::string base_path{""};
     if (char* path = SDL_GetBasePath())
@@ -196,6 +215,7 @@ int main(int argc, char** argv)
     }
     ImPlot::GetStyle().UseISO8601 = true;
 
+    ApplyThemeToImGui();
     ImGui::GetStyle().Colors[ImGuiCol_DragDropTarget] = ImGui::GetStyle().Colors[ImGuiCol_NavHighlight];
 
     ImGuiStyle base_style = ImGui::GetStyle();
@@ -251,11 +271,13 @@ int main(int argc, char** argv)
             }
         }
 
-        if (!(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)) // don't waste CPU if not focused
+        if (!picture.IsOn() && !(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)) // don't waste CPU if not focused
             SDL_Delay(100);
 
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL2_NewFrame();
+        if (picture.IsOn())
+            picture.SendInput();
         ImGui::NewFrame();
 
         if (scale_changed)
@@ -281,9 +303,9 @@ int main(int argc, char** argv)
                 ImGui::DockBuilderSetNodeSize(dockspace_id, viewport->WorkSize);
 
                 ImGuiID dock_main_id = dockspace_id;
-                ImGuiID dock_id_left = ImGui::DockBuilderSplitNode(dock_main_id, ImGuiDir_Left, 0.16f, nullptr, &dock_main_id);
-                ImGuiID dock_id_bottom = ImGui::DockBuilderSplitNode(dock_main_id, ImGuiDir_Down, 0.30f, nullptr, &dock_main_id);
-                ImGuiID dock_id_right = ImGui::DockBuilderSplitNode(dock_main_id, ImGuiDir_Right, 0.25f, nullptr, &dock_main_id);
+                ImGuiID dock_id_left = ImGui::DockBuilderSplitNode(dock_main_id, ImGuiDir_Left, 0.12f, nullptr, &dock_main_id);
+                ImGuiID dock_id_bottom = ImGui::DockBuilderSplitNode(dock_main_id, ImGuiDir_Down, 0.24f, nullptr, &dock_main_id);
+                ImGuiID dock_id_right = ImGui::DockBuilderSplitNode(dock_main_id, ImGuiDir_Right, 0.20f, nullptr, &dock_main_id);
 
                 ImGui::DockBuilderDockWindow("Nodes", dock_main_id);
                 ImGui::DockBuilderDockWindow("Tree", dock_id_left);
@@ -311,6 +333,12 @@ int main(int argc, char** argv)
         ImGui::PopStyleVar(2);
 
         ImGui::Render();
+        if (picture.IsOn() && picture.IsTime())
+        {
+            const bool saved = picture.Save((int)io.DisplaySize.x, (int)io.DisplaySize.y);
+            printf(saved ? "Saved %s\n" : "Cannot save %s\n", picture.file.c_str());
+            done = true;
+        }
         glViewport(0, 0, (int)(io.DisplaySize.x * io.DisplayFramebufferScale.x),
                          (int)(io.DisplaySize.y * io.DisplayFramebufferScale.y));
         glClearColor(0.45f, 0.55f, 0.60f, 1.00f);

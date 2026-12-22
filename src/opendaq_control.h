@@ -1,6 +1,7 @@
 #pragma once
 #include <opendaq/opendaq.h>
 #include "nodes.h"
+#include "node_panel.h"
 #include "properties_window.h"
 #include "component_cache.h"
 #include "signals_window.h"
@@ -87,6 +88,8 @@ public:
     std::vector<PopupParentCandidate> popup_parent_candidates_;
 
     ImGui::ImGuiNodes nodes_;
+    NodePanels panels_;
+    void AddNodePanel(CachedComponent* cached, const std::string& id);
 
     PropertiesWindow properties_window_;
     SignalsWindow signals_window_;
