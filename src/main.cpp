@@ -47,9 +47,6 @@ static void AddVoiceChain(const daq::InstancePtr& instance, bool use_ai, const s
     if (use_ai)
     {
         voice.setPropertyValue("VoiceFile", voice_file);
-        // Announcers of the 1950s spoke high and forward, not deep.
-        delivery.setPropertyValue("Semitones", 7.0);
-        delivery.setPropertyValue("VoiceSize", 0.92);
     }
     else
     {
@@ -57,7 +54,6 @@ static void AddVoiceChain(const daq::InstancePtr& instance, bool use_ai, const s
         voice.setPropertyValue("VoiceSize", 1.08);
     }
     delivery.setPropertyValue("Melody", 1.4);
-    radio.setPropertyValue("Static", 0.01);
 
     gate.getInputPorts()[0].connect(mic.getSignals()[0]);
     voice.getInputPorts()[0].connect(gate.getSignals()[0]);
