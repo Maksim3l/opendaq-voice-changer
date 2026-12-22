@@ -1,4 +1,5 @@
 #pragma once
+#include "file_dialog.h"
 #include "nodes.h"
 #include "signal_tap.h"
 #include "theme.h"
@@ -59,6 +60,7 @@ private:
         double value = 0.0;
         double initial = 0.0;
         std::string text;
+        PathKind path_kind = PathKind::None;
         std::vector<std::pair<int64_t, std::string>> choices;
     };
 

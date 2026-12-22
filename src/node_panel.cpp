@@ -1,5 +1,4 @@
 #include "node_panel.h"
-#include "file_dialog.h"
 #include "utils.h"
 #include <algorithm>
 #include <cctype>
@@ -221,7 +220,11 @@ float NodePanels::Add(const std::string& uid, const daq::ComponentPtr& component
                     row.type = Row::Type::Value;
             }
             else if (is_number || (is_block && row.core_type == daq::ctString))
+            {
                 row.type = Row::Type::Value;
+                if (row.core_type == daq::ctString && !row.read_only)
+                    row.path_kind = GetPathKind(row.property, GetNodeCategory(component) == NodeCategory::Output);
+            }
             else
             {
                 ++panel.hidden_rows;
@@ -568,9 +571,9 @@ void NodePanels::Release(const std::string& uid, ImVec2 pos, float width)
     const bool typed = row.type == Row::Type::Value || (row.type == Row::Type::Slider && ImGui::GetIO().KeyCtrl);
     if (row.type != Row::Type::Choice && !typed)
         return;
-    if (row.property == "File" && row.core_type == daq::ctString && HasFileDialog())
+    if (row.path_kind != PathKind::None && HasPathDialog())
     {
-        if (const std::string path = AskForSoundFile(); !path.empty())
+        if (const std::string path = AskForPath(row.path_kind, row.text); !path.empty())
             WriteObject(it->second, it->second.rows[target.row], daq::String(path));
         return;
     }
@@ -824,7 +827,7 @@ void NodePanels::Draw(const std::string& uid, ImDrawList* draw_list, ImRect node
 
         const float arrow = row.type == Row::Type::Choice && !row.read_only ? 18.0f * scale : 0.0f;
         const float room = box.GetWidth() - label_width - 24.0f * scale - arrow;
-        const bool is_file = row.property == "File" && row.core_type == daq::ctString;
+        const bool is_file = row.path_kind != PathKind::None;
         const std::string shown = is_file ? row.text.substr(row.text.find_last_of("/\\") + 1) : row.text;
         const std::string value = Shortened(shown.empty() ? (is_file ? "Choose..." : "(empty)") : shown, text_size, room);
         const float value_width = TextSize(value, text_size).x;

@@ -4,6 +4,7 @@
 #include <string>
 #include <algorithm>
 #include "imgui.h"
+#include "node_panel.h"
 #include "imgui_internal.h"
 #include "imgui_stdlib.h"
 #include <map>
@@ -396,6 +397,20 @@ void PropertiesWindow::RenderProperty(SharedCachedProperty& cached_prop, SharedC
             assert(std::holds_alternative<std::string>(cached_prop.value_));
             {
                 std::string value = std::get<std::string>(cached_prop.value_);
+                PathKind path_kind = PathKind::None;
+                if (!is_disabled && HasPathDialog() && !cached_prop.target_properties_.empty() && cached_prop.target_properties_[0]->owner_)
+                    path_kind = GetPathKind(cached_prop.name_, GetNodeCategory(cached_prop.target_properties_[0]->owner_->component_) == NodeCategory::Output);
+                if (path_kind != PathKind::None)
+                {
+                    const float width = ImGui::CalcItemWidth();
+                    const float before = ImGui::GetCursorPosX();
+                    if (ImGui::Button(ICON_FA_FOLDER_OPEN))
+                        if (const std::string path = AskForPath(path_kind, value); !path.empty())
+                            SetValue(value = path);
+                    ImGui::SetItemTooltip("Choose in Explorer");
+                    ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+                    ImGui::SetNextItemWidth(width - (ImGui::GetCursorPosX() - before));
+                }
                 bool entered = ImGui::InputText(cached_prop.display_name_.c_str(), &value, cached_prop.is_multi_value_ ? ImGuiInputTextFlags_EnterReturnsTrue : 0);
                 if (entered || (!cached_prop.is_multi_value_ && ImGui::IsItemDeactivatedAfterEdit()))
                     SetValue(value);
