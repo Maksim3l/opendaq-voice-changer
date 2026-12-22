@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <cmath>
 
-static constexpr double SecondsKept = 1.5;
-
 SignalTap::SignalTap(daq::SignalPtr signal)
     : signal_(signal)
 {
@@ -38,7 +36,7 @@ void SignalTap::Rebuild()
         if (const auto range = value.getValueRange(); range.assigned())
             full_scale_ = (float)(((double)range.getHighValue() - (double)range.getLowValue()) * 0.5);
 
-        ring_.assign(std::max<size_t>(256, (size_t)(sample_rate_ * SecondsKept)), 0.0f);
+        ring_.assign(std::max<size_t>(256, (size_t)(sample_rate_ * seconds_kept_)), 0.0f);
         reader_ = daq::StreamReaderBuilder()
                       .setSignal(signal_)
                       .setSkipEvents(true)
@@ -101,16 +99,30 @@ bool SignalTap::IsLive() const
     return reader_.assigned() && held_ > 0 && ImGui::GetTime() - last_data_ < 1.0;
 }
 
-bool SignalTap::Window(int64_t end_tick, size_t count, std::vector<float>& out) const
+void SignalTap::Keep(double seconds)
+{
+    if (seconds <= seconds_kept_)
+        return;
+    seconds_kept_ = seconds;
+    if (!reader_.assigned())
+        return;
+    ring_.assign(std::max<size_t>(256, (size_t)(sample_rate_ * seconds)), 0.0f);
+    held_ = write_ = 0;
+}
+
+bool SignalTap::Window(int64_t end_tick, size_t count, std::vector<float>& out, bool fill) const
 {
     if (!reader_.assigned() || end_tick > end_tick_)
         return false;
     const size_t back = (size_t)((end_tick_ - end_tick) / ticks_per_sample_);
-    if (back + count > held_)
+    const size_t ready = back < held_ ? std::min(count, held_ - back) : 0;
+    if (ready < count && !fill)
         return false;
-    out.resize(count);
-    size_t from = (write_ + 2 * ring_.size() - back - count) % ring_.size();
-    for (size_t i = 0; i < count; ++i)
+    out.assign(count, 0.0f);
+    if (ready == 0)
+        return true;
+    size_t from = (write_ + 2 * ring_.size() - back - ready) % ring_.size();
+    for (size_t i = count - ready; i < count; ++i)
     {
         out[i] = ring_[from];
         from = from + 1 == ring_.size() ? 0 : from + 1;

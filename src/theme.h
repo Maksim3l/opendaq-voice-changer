@@ -31,7 +31,7 @@ namespace NodeSize
 {
 constexpr float Width = 212.0f, Header = 32.0f, Stripe = 3.0f, Rounding = 8.0f, Margin = 12.0f;
 constexpr float PortRow = 24.0f, PortTop = 12.0f, Socket = 7.0f;
-constexpr float RowStep = 28.0f, RowBox = 22.0f, Scope = 62.0f, ScopeGap = 8.0f, Level = 24.0f, Bottom = 8.0f;
+constexpr float RowStep = 28.0f, RowBox = 22.0f, Scope = 62.0f, TwoScopes = 92.0f, ScopeGap = 8.0f, Level = 24.0f, Bottom = 8.0f;
 }
 
 inline const char* CategoryName(NodeCategory c)

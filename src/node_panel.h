@@ -75,6 +75,7 @@ private:
         double recording_since = -1.0;
         bool has_scope = false;
         bool has_input = false;
+        bool has_both = false; // input above output
         bool has_level = false;
         std::string in_id, out_id;
         std::shared_ptr<SignalTap> in, out;
@@ -82,6 +83,8 @@ private:
         float window_ms = 50.0f;
         std::vector<float> in_samples, out_samples;
         float shown_ms = 0.0f;
+        double delay = 0.0; // seconds the output is behind the input, for blocks that say so
+        std::vector<unsigned char> changes; // for a delayed output: 0 small, 1 medium, 2 strong, for each piece of the window
         float gain = 0.0f;
         double last_scope = 0.0;
     };
@@ -93,7 +96,8 @@ private:
     };
 
     Target Find(const Panel& panel, ImVec2 pos, float width) const;
-    float RowsTop(const Panel& panel) const { return panel.top + (panel.has_scope ? NodeSize::Scope + NodeSize::ScopeGap : 0.0f); }
+    static float ScopeHeight(const Panel& panel) { return panel.has_both ? NodeSize::TwoScopes : NodeSize::Scope; }
+    float RowsTop(const Panel& panel) const { return panel.top + (panel.has_scope ? ScopeHeight(panel) + NodeSize::ScopeGap : 0.0f); }
     void ReadValues(Panel& panel);
     void CaptureScope(Panel& panel);
     void Write(Panel& panel, Row& row, double value);

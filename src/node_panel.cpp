@@ -270,6 +270,10 @@ float NodePanels::Add(const std::string& uid, const daq::ComponentPtr& component
         panel.has_scope = inputs.getCount() <= 1 && outputs.getCount() <= 1 && ports > 0;
         panel.has_level = panel.has_scope;
         panel.has_input = inputs.getCount() > 0;
+        panel.has_both = panel.has_scope && inputs.getCount() > 0 && outputs.getCount() > 0;
+        // What comes out much later is compared by how it sounds, which takes more than a moment to see
+        if (panel.has_both && component.hasProperty("Delay") && component.getProperty("Delay").getReadOnly())
+            panel.window_ms = 1000.0f;
     }
     else if (canCastTo<daq::IDevice>(component))
         ports = (int)daq::DevicePtr(castTo<daq::IDevice>(component)).getSignals().getCount();
@@ -283,7 +287,7 @@ float NodePanels::Add(const std::string& uid, const daq::ComponentPtr& component
     }
 
     ReadValues(panel);
-    const float height = (panel.has_scope ? Scope + ScopeGap : 0.0f) + panel.rows.size() * RowStep + (panel.hidden_rows > 0 && is_block ? 20.0f : 0.0f) +
+    const float height = (panel.has_scope ? ScopeHeight(panel) + ScopeGap : 0.0f) + panel.rows.size() * RowStep + (panel.hidden_rows > 0 && is_block ? 20.0f : 0.0f) +
                          (panel.has_level ? Level : 0.0f);
     panels_[uid] = std::move(panel);
     return height;
@@ -342,6 +346,19 @@ void NodePanels::ReadValues(Panel& panel)
     {
         if (panel.has_bypass)
             panel.bypassed = panel.component.getPropertyValue("Bypass");
+    }
+    catch (...) {}
+
+    panel.delay = 0.0;
+    try
+    {
+        if (panel.has_both && panel.component.hasProperty("Delay"))
+            if (const auto property = panel.component.getProperty("Delay"); property.getReadOnly() && property.getUnit().assigned())
+            {
+                const std::string unit = property.getUnit().getSymbol();
+                const double value = panel.component.getPropertyValue("Delay");
+                panel.delay = std::clamp(unit == "ms" ? value / 1000.0 : unit == "s" ? value : 0.0, 0.0, 10.0);
+            }
     }
     catch (...) {}
 
@@ -418,6 +435,54 @@ void NodePanels::Update()
     }
 }
 
+static constexpr double PieceSeconds = 0.02;
+
+// How much the sound differs in each piece of 20 ms: the difference in level over seven bands from low to high.
+// A new voice has another wave even when it sounds alike, so comparing the samples would say nothing.
+static void CompareSound(const std::vector<float>& before, const std::vector<float>& after, double rate, float full_scale, std::vector<unsigned char>& changes)
+{
+    constexpr int Bands = 7;
+    const size_t piece = std::max<size_t>(1, (size_t)(rate * PieceSeconds)), pieces = before.size() / piece;
+    const float quiet = full_scale > 0.0f ? full_scale * full_scale * 1e-6f : 1e-12f;
+    float speed[Bands - 1];
+    for (int i = 0; i < Bands - 1; ++i)
+        speed[i] = 1.0f - (float)std::exp(-2.0 * 3.14159265 * 150.0 * (1 << i) / rate);
+
+    static std::vector<float> levels[2];
+    for (int which = 0; which < 2; ++which)
+    {
+        const std::vector<float>& sound = which == 0 ? before : after;
+        levels[which].assign(pieces * Bands, 0.0f);
+        float low[Bands - 1] = {};
+        for (size_t at = 0; at < pieces; ++at)
+        {
+            float sums[Bands] = {};
+            for (size_t i = at * piece; i < (at + 1) * piece; ++i)
+            {
+                float below = 0.0f;
+                for (int band = 0; band < Bands - 1; ++band)
+                {
+                    low[band] += speed[band] * (sound[i] - low[band]);
+                    sums[band] += (low[band] - below) * (low[band] - below);
+                    below = low[band];
+                }
+                sums[Bands - 1] += (sound[i] - below) * (sound[i] - below);
+            }
+            for (int band = 0; band < Bands; ++band)
+                levels[which][at * Bands + band] = 10.0f * std::log10(sums[band] / piece + quiet);
+        }
+    }
+    changes.resize(pieces);
+    for (size_t at = 0; at < pieces; ++at)
+    {
+        float sum = 0.0f;
+        for (size_t i = at * Bands; i < (at + 1) * Bands; ++i)
+            sum += (levels[0][i] - levels[1][i]) * (levels[0][i] - levels[1][i]);
+        const float decibels = std::sqrt(sum / Bands);
+        changes[at] = decibels < 2.5f ? 0 : decibels < 5.0f ? 1 : 2;
+    }
+}
+
 void NodePanels::CaptureScope(Panel& panel)
 {
     SignalTap* in = panel.in && panel.in->IsLive() ? panel.in.get() : nullptr;
@@ -427,6 +492,7 @@ void NodePanels::CaptureScope(Panel& panel)
     {
         panel.in_samples.clear();
         panel.out_samples.clear();
+        panel.changes.clear();
         return;
     }
 
@@ -434,14 +500,18 @@ void NodePanels::CaptureScope(Panel& panel)
     const size_t most = (size_t)(lead->SampleRate() * 1.2);
     size_t count = std::clamp<size_t>((size_t)(lead->SampleRate() * panel.window_ms / 1000.0), std::min<size_t>(64, std::max<size_t>(2, most)), std::max<size_t>(2, most));
     const bool compare = in && out && in->TicksPerSample() == out->TicksPerSample();
+    // The input is taken from as much earlier as the output is late, so both show the same sound
+    const int64_t late = compare ? (int64_t)std::llround(panel.delay * in->SampleRate()) * in->TicksPerSample() : 0;
+    if (late > 0)
+        in->Keep(panel.delay + 1.5);
     const int64_t end = compare ? std::min(in->EndTick(), out->EndTick()) : lead->EndTick();
 
     static std::vector<float> a, b;
     // Short windows start where the wave crosses zero upwards, which holds a voice still.
     const size_t search = panel.window_ms <= 100.0f ? std::min(count / 2, (size_t)(lead->SampleRate() * 0.02)) : 0;
-    if (!lead->Window(end, count + search, a))
+    if (!lead->Window(end - late, count + search, a, late > 0))
         return;
-    const bool has_out = compare && out->Window(end, count + search, b);
+    const bool has_out = compare && out->Window(end, count + search, b, late > 0);
 
     size_t start = search;
     for (size_t i = search; i > 0; --i)
@@ -455,6 +525,9 @@ void NodePanels::CaptureScope(Panel& panel)
         panel.out_samples.assign(b.begin() + start, b.begin() + start + count);
     else
         panel.out_samples.clear();
+    panel.changes.clear();
+    if (has_out && late > 0)
+        CompareSound(panel.in_samples, panel.out_samples, lead->SampleRate(), lead->FullScale(), panel.changes);
     panel.shown_ms = (float)(count / lead->SampleRate() * 1000.0);
 
     float peak = 0.0f;
@@ -480,7 +553,7 @@ NodePanels::Target NodePanels::Find(const Panel& panel, ImVec2 pos, float width)
         target.kind = Target::Kind::Bypass;
     else if (pos.x >= Margin && pos.x <= width - Margin)
     {
-        if (panel.has_scope && pos.y >= panel.top && pos.y < panel.top + Scope)
+        if (panel.has_scope && pos.y >= panel.top && pos.y < panel.top + ScopeHeight(panel))
             target.kind = Target::Kind::Scope;
         const float y = pos.y - RowsTop(panel);
         const int row = (int)std::floor(y / RowStep);
@@ -726,8 +799,12 @@ void NodePanels::DrawScope(Panel& panel, ImDrawList* draw_list, ImRect rect, flo
 {
     const Theme& theme = CurrentTheme();
     draw_list->AddRectFilled(rect.Min, rect.Max, WithAlpha(theme.scope_background, alpha), 4.0f * scale);
-    const float middle = rect.GetCenter().y;
-    draw_list->AddLine(ImVec2(rect.Min.x, middle), ImVec2(rect.Max.x, middle), WithAlpha(theme.scope_axis, alpha));
+    // What comes in above what goes out
+    const float row = rect.GetHeight() * (panel.has_both ? 0.5f : 1.0f);
+    const float in_middle = rect.Min.y + row * 0.5f, out_middle = rect.Max.y - row * 0.5f;
+    draw_list->AddLine(ImVec2(rect.Min.x, in_middle), ImVec2(rect.Max.x, in_middle), WithAlpha(theme.scope_axis, alpha));
+    if (panel.has_both)
+        draw_list->AddLine(ImVec2(rect.Min.x, out_middle), ImVec2(rect.Max.x, out_middle), WithAlpha(theme.scope_axis, alpha));
 
     const float small_text = 10.5f * scale;
     if (panel.in_samples.size() < 2)
@@ -753,7 +830,8 @@ void NodePanels::DrawScope(Panel& panel, ImDrawList* draw_list, ImRect rect, flo
 
     const size_t count = a.size();
     const int columns = (int)std::min<size_t>(count, (size_t)std::clamp(rect.GetWidth(), 32.0f, 400.0f));
-    const float half = rect.GetHeight() * 0.5f - 4.0f * scale;
+    const float half = row * 0.5f - 3.0f * scale;
+    float middle = in_middle;
     const auto y_of = [&](float v) { return middle - std::clamp((v - centre) / reach, -1.0f, 1.0f) * half; };
     const auto x_of = [&](int column) { return rect.Min.x + rect.GetWidth() * column / (float)(columns - 1); };
     // Each column shows the lowest and highest sample in it, so short peaks are never skipped.
@@ -777,8 +855,15 @@ void NodePanels::DrawScope(Panel& panel, ImDrawList* draw_list, ImRect rect, flo
     points.resize(0);
     for (int column = 0; column < columns; ++column)
         add_column(a, column, points);
-    draw_list->AddPolyline(points.Data, points.Size, WithAlpha(theme.scope_in, alpha * (changed ? 0.7f : 1.0f)), 0, std::max(1.0f, 1.3f * scale));
+    draw_list->AddPolyline(points.Data, points.Size, WithAlpha(theme.scope_in, alpha), 0, std::max(1.0f, 1.3f * scale));
 
+    middle = out_middle;
+    if (!b.empty() && !changed)
+    {
+        for (ImVec2& point : points)
+            point.y += out_middle - in_middle;
+        draw_list->AddPolyline(points.Data, points.Size, WithAlpha(theme.scope_in, alpha), 0, std::max(1.0f, 1.3f * scale));
+    }
     if (changed)
     {
         const float fade = std::pow(0.93f, 376.0f / columns);
@@ -798,7 +883,10 @@ void NodePanels::DrawScope(Panel& panel, ImDrawList* draw_list, ImRect rect, flo
             for (size_t i = from; i < to; ++i)
                 difference = std::max(difference, std::fabs(a[i] - b[i]));
             run = std::max(difference / reach, run * fade);
-            const int change = run < 0.12f ? 0 : run < 0.35f ? 1 : 2;
+            const int change = !panel.changes.empty() ? panel.changes[std::min(panel.changes.size() - 1, panel.changes.size() * column / columns)]
+                               : run < 0.12f           ? 0
+                               : run < 0.35f           ? 1
+                                                       : 2;
             if (change != last_class)
             {
                 const ImVec2 join = points.Size > 0 ? points.back() : ImVec2();
@@ -855,7 +943,7 @@ void NodePanels::Draw(const std::string& uid, ImDrawList* draw_list, ImRect node
     }
 
     if (panel.has_scope)
-        DrawScope(panel, draw_list, ImRect(Local(Margin, panel.top, node, scale), Local(width - Margin, panel.top + Scope, node, scale)), scale, alpha,
+        DrawScope(panel, draw_list, ImRect(Local(Margin, panel.top, node, scale), Local(width - Margin, panel.top + ScopeHeight(panel), node, scale)), scale, alpha,
                   over.kind == Target::Kind::Scope);
 
     float y = RowsTop(panel);

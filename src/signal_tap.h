@@ -20,8 +20,11 @@ public:
     // The tick of the newest sample
     int64_t EndTick() const { return end_tick_; }
     int64_t TicksPerSample() const { return ticks_per_sample_; }
-    // Copies the count samples that end at end_tick, oldest first. False while there are not that many yet.
-    bool Window(int64_t end_tick, size_t count, std::vector<float>& out) const;
+    // Copies the count samples that end at end_tick, oldest first. While there are not that many yet it returns false,
+    // or fills the start with silence.
+    bool Window(int64_t end_tick, size_t count, std::vector<float>& out, bool fill = false) const;
+    // Keeps at least this much, for a look further back
+    void Keep(double seconds);
     // Peak in dB of the full range the signal declares. Empty when it declares none.
     std::optional<float> LevelDb() const;
     // Half of the declared range, or 0
@@ -36,6 +39,7 @@ private:
     size_t held_ = 0;
     size_t write_ = 0;
     std::vector<float> ring_;
+    double seconds_kept_ = 1.5;
     float full_scale_ = 0.0f;
     float level_ = 0.0f;
     double last_data_ = 0.0;
