@@ -48,7 +48,8 @@ The AI Voice block speaks with the voice of a short recording. Its model is a
 separate download of about 570 MB:
 
 ```sh
-cmake --build . --target voice_model
+cmake --build . --target voice_model   # small and quick, 570 MB
+cmake --build . --target human_model   # real human voices, 2.3 GB
 ./bin/opendaq-gui -c ai
 ```
 
