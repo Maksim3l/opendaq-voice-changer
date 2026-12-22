@@ -16,6 +16,41 @@
 #include <string>
 
 
+// An old radio host: microphone, noise gate, lower pitch, radio, headphones. The output starts muted.
+static void AddVoiceChain(const daq::InstancePtr& instance)
+{
+    auto mic = instance.addFunctionBlock("VoiceMicInput");
+    auto gate = instance.addFunctionBlock("VoiceNoiseGate");
+    auto pitch = instance.addFunctionBlock("VoicePitchShift");
+    auto radio = instance.addFunctionBlock("VoiceOldRadio");
+    auto speaker = instance.addFunctionBlock("VoiceSpeakerOutput");
+
+    // Shared mode, so other programs keep their sound.
+    mic.setPropertyValue("ExclusiveMode", false);
+    speaker.setPropertyValue("ExclusiveMode", false);
+    speaker.setPropertyValue("SafetyMargin", 20.0);
+    speaker.setPropertyValue("Volume", 0.3);
+    daq::ListPtr<daq::IString> devices = speaker.getProperty("Device").getSelectionValues();
+    for (size_t i = 0; i < devices.getCount(); i++)
+    {
+        if (devices[i].toStdString().rfind("Headphones", 0) == 0)
+        {
+            speaker.setPropertyValue("Device", static_cast<daq::Int>(i));
+            break;
+        }
+    }
+
+    gate.setPropertyValue("Threshold", -55.0);
+    pitch.setPropertyValue("Semitones", -3.0);
+    pitch.setPropertyValue("VoiceSize", 1.08);
+    radio.setPropertyValue("Static", 0.02);
+
+    gate.getInputPorts()[0].connect(mic.getSignals()[0]);
+    pitch.getInputPorts()[0].connect(gate.getSignals()[0]);
+    radio.getInputPorts()[0].connect(pitch.getSignals()[0]);
+    speaker.getInputPorts()[0].connect(radio.getSignals()[0]);
+}
+
 int main(int argc, char** argv)
 {
     std::string connection_string;
@@ -44,6 +79,7 @@ int main(int argc, char** argv)
             printf("Usage: %s [options]\n", argv[0]);
             printf("Options:\n");
             printf("  --connection-string, -c <string>   Connect directly to a device (usually daq.nd://<ip>).\n");
+            printf("                                     \"demo\" and \"voice\" open an example graph instead.\n");
             printf("  --light-mode                       Use light theme instead of dark theme.\n");
             printf("  --version, -v                      Display program and openDAQ version.\n");
             printf("  --help, -h                         Show this help message.\n");
@@ -82,6 +118,10 @@ int main(int argc, char** argv)
         power2.getInputPorts()[0].connect(stat.getSignals()[0]);
         auto csv = opendaq_editor.instance_.addFunctionBlock("BasicCsvRecorder");
         csv.getInputPorts()[0].connect(dev.getSignalsRecursive()[0]);
+    }
+    else if (connection_string == "voice")
+    {
+        AddVoiceChain(opendaq_editor.instance_);
     }
     else if (!connection_string.empty())
     {
