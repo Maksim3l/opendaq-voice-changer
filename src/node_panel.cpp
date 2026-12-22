@@ -888,14 +888,6 @@ void NodePanels::Draw(const std::string& uid, ImDrawList* draw_list, ImRect node
         }
     }
 
-    if (over.kind == Target::Kind::Scope)
-        ImGui::SetTooltip("Blue: what the block gets.\nYellow, orange, red: what it sends out, by how much it changed.\nClick for a longer or shorter time.");
-    else if (over.kind == Target::Kind::Bypass)
+    if (over.kind == Target::Kind::Bypass)
         ImGui::SetTooltip(panel.bypassed ? "Switch the block on" : "Pass the sound through unchanged");
-    else if (hovered && panel.has_level)
-    {
-        const float local_y = (mouse.y - node.Min.y) / scale;
-        if (local_y >= y && local_y < y + Level)
-            ImGui::SetTooltip("How loud the signal is here.\nGreen is fine, yellow is loud, red is close to distorting.");
-    }
 }
