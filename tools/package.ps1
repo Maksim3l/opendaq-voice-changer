@@ -31,5 +31,6 @@ foreach ($entry in $licenses.GetEnumerator()) { Copy-Item (Join-Path $deps $entr
 Set-Content "$out\Start voice changer.cmd" "@echo off`r`ncd /d `"%~dp0`"`r`nstart `"`" opendaq-gui.exe -c voice"
 Set-Content "$out\Download AI voices.cmd" "@echo off`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0download_models.ps1`"`r`npause"
 
-Compress-Archive -Path $out -DestinationPath "$out.zip"
+tar.exe -a -c -f "$out.zip" -C (Join-Path $root 'dist') $name
+if ($LASTEXITCODE -ne 0) { throw "The zip was not made" }
 Get-Item "$out.zip"
