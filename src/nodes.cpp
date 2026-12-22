@@ -242,6 +242,12 @@ void ImGuiNodes::UpdateCanvasGeometry(ImDrawList* draw_list)
         if (ImGui::IsMouseDragging(1) && !blocked_by_imgui_interaction)
             scroll_ += io.MouseDelta;
 
+        // Right button without moving, on empty canvas
+        if (ImGui::IsMouseReleased(1) && !blocked_by_imgui_interaction && state_ == ImGuiNodesState_Default && callbacks.on_empty_space_click &&
+            io.MouseDragMaxDistanceSqr[1] < io.MouseDragThreshold * io.MouseDragThreshold && !minimap_rect_.Contains(mouse_) &&
+            !OtherImGuiWindowIsBlockingInteraction() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
+            callbacks.on_empty_space_click((mouse_ - scroll_ - nodes_imgui_window_pos_) / scale_);
+
         if (io.MouseWheel != 0.0f)
         {
             if (!OtherImGuiWindowIsBlockingInteraction())
@@ -428,7 +434,8 @@ ImGuiNodesNode* ImGuiNodes::UpdateNodesFromCanvas()
                 if (active_node_ == node)
                     continue;
 
-                if (!input.source_node_)
+                // Also an input that has a wire: the new one takes its place
+                if (input.source_output_ != active_output_)
                     SET_FLAG(input.state_, ImGuiNodesConnectorStateFlag_ConsideredAsDropTarget);
             }
 
@@ -1458,16 +1465,22 @@ void ImGuiNodes::ProcessInteractions()
                     }
                     else if (active_output_ && hovered_node)
                     {
-                        // Anywhere on a block is close enough for its first free input.
+                        // Anywhere on a block is close enough for its first free input, or for its only one.
+                        ImGuiNodesInput* target = nullptr;
                         if (hovered_node != outputs_by_uid_[active_output_->uid_].node)
+                        {
                             for (ImGuiNodesInput& input : hovered_node->inputs_)
-                                if (!input.source_node_)
-                                {
-                                    AddConnection(active_output_->uid_, input.uid_);
-                                    if (callbacks.on_connection_created)
-                                        callbacks.on_connection_created(active_output_->uid_, input.uid_);
-                                    break;
-                                }
+                                if (!target && !input.source_node_)
+                                    target = &input;
+                            if (!target && hovered_node->inputs_.size() == 1 && hovered_node->inputs_[0].source_output_ != active_output_)
+                                target = &hovered_node->inputs_[0];
+                        }
+                        if (target)
+                        {
+                            AddConnection(active_output_->uid_, target->uid_);
+                            if (callbacks.on_connection_created)
+                                callbacks.on_connection_created(active_output_->uid_, target->uid_);
+                        }
                     }
                     else if (active_output_ && !is_unplugging_ && callbacks.on_output_dropped && !OtherImGuiWindowIsBlockingInteraction() && !minimap_rect_.Contains(mouse_) &&
                              ImRect(nodes_imgui_window_pos_, nodes_imgui_window_pos_ + nodes_imgui_window_size_).Contains(mouse_))

@@ -703,7 +703,10 @@ void OpenDAQNodeEditor::OnConnectionCreated(const ImGui::ImGuiNodesUid& output_i
     }
     catch (const std::exception& e)
     {
+        // A refused signal leaves the one that was there connected
         nodes_.RemoveConnection(input_id);
+        if (const daq::SignalPtr before = input_port.getSignal(); before.assigned())
+            nodes_.AddConnection(before.getGlobalId().toStdString(), input_id);
         ImGui::InsertNotification({ImGuiToastType::Error, DEFAULT_NOTIFICATION_DURATION_MS, "Cannot connect: %s", e.what()});
     }
 }

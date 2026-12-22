@@ -10,7 +10,7 @@
 // Draws the app into a file instead of a window, to check a change or make a picture for the README.
 struct PictureRun
 {
-    struct Step { double time; float x, y; bool down; };
+    struct Step { double time; float x, y; int button; };
 
     std::string file;
     std::vector<Step> steps;
@@ -26,7 +26,7 @@ struct PictureRun
         int down = 0, used = 0;
         while (sscanf(text, "%lf,%f,%f,%d%n", &step.time, &step.x, &step.y, &down, &used) == 4)
         {
-            step.down = down != 0;
+            step.button = down;
             steps.push_back(step);
             text += used;
             if (*text != ';')
@@ -41,7 +41,8 @@ struct PictureRun
         for (; next < steps.size() && steps[next].time <= ImGui::GetTime(); ++next)
         {
             io.AddMousePosEvent(steps[next].x, steps[next].y);
-            io.AddMouseButtonEvent(0, steps[next].down);
+            io.AddMouseButtonEvent(0, steps[next].button == 1);
+            io.AddMouseButtonEvent(1, steps[next].button == 2);
         }
         if (typed.empty() || next < steps.size() || (!steps.empty() && ImGui::GetTime() < steps.back().time + 0.3))
             return;
