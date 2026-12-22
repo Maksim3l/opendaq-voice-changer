@@ -17,12 +17,12 @@
 #include <string>
 
 
-// An old radio host: microphone, noise gate, lower pitch, radio, headphones. The output starts muted.
-static void AddVoiceChain(const daq::InstancePtr& instance)
+// An old radio host: microphone, noise gate, lower pitch or an AI voice, radio, headphones. The output starts muted.
+static void AddVoiceChain(const daq::InstancePtr& instance, bool use_ai, const std::string& voice_file)
 {
     auto mic = instance.addFunctionBlock("VoiceMicInput");
     auto gate = instance.addFunctionBlock("VoiceNoiseGate");
-    auto pitch = instance.addFunctionBlock("VoicePitchShift");
+    auto voice = instance.addFunctionBlock(use_ai ? "VoiceAiVoice" : "VoicePitchShift");
     auto radio = instance.addFunctionBlock("VoiceOldRadio");
     auto speaker = instance.addFunctionBlock("VoiceSpeakerOutput");
 
@@ -42,13 +42,20 @@ static void AddVoiceChain(const daq::InstancePtr& instance)
     }
 
     gate.setPropertyValue("Threshold", -55.0);
-    pitch.setPropertyValue("Semitones", -3.0);
-    pitch.setPropertyValue("VoiceSize", 1.08);
+    if (use_ai)
+    {
+        voice.setPropertyValue("VoiceFile", voice_file);
+    }
+    else
+    {
+        voice.setPropertyValue("Semitones", -3.0);
+        voice.setPropertyValue("VoiceSize", 1.08);
+    }
     radio.setPropertyValue("Static", 0.02);
 
     gate.getInputPorts()[0].connect(mic.getSignals()[0]);
-    pitch.getInputPorts()[0].connect(gate.getSignals()[0]);
-    radio.getInputPorts()[0].connect(pitch.getSignals()[0]);
+    voice.getInputPorts()[0].connect(gate.getSignals()[0]);
+    radio.getInputPorts()[0].connect(voice.getSignals()[0]);
     speaker.getInputPorts()[0].connect(radio.getSignals()[0]);
 }
 
@@ -58,6 +65,7 @@ int main(int argc, char** argv)
     bool light_mode = false;
     PictureRun picture;
     std::string sound_file;
+    std::string voice_file;
     for (int i = 1; i < argc; i++)
     {
         std::string arg = argv[i];
@@ -81,6 +89,10 @@ int main(int argc, char** argv)
         {
             sound_file = argv[++i];
         }
+        else if (arg == "--voice" && i + 1 < argc)
+        {
+            voice_file = argv[++i];
+        }
         else if (arg == "--picture" && i + 1 < argc)
         {
             picture.file = argv[++i];
@@ -98,9 +110,10 @@ int main(int argc, char** argv)
             printf("Usage: %s [options]\n", argv[0]);
             printf("Options:\n");
             printf("  --connection-string, -c <string>   Connect directly to a device (usually daq.nd://<ip>).\n");
-            printf("                                     \"demo\" and \"voice\" open an example graph instead.\n");
+            printf("                                     \"demo\", \"voice\" and \"ai\" open an example graph instead.\n");
             printf("  --light-mode                       Use light theme instead of dark theme.\n");
             printf("  --file <recording>                 Play this sound file in place of the microphone.\n");
+            printf("  --voice <recording>                The voice to speak with in the \"ai\" example.\n");
             printf("  --picture <file.bmp>               Save a picture of the app after a few seconds, without showing a window, and exit.\n");
             printf("  --picture-input <steps>            Mouse for that picture: \"seconds,x,y,button;...\", button is 1 while held.\n");
             printf("  --picture-type <text>              Text typed after the mouse steps, followed by Enter.\n");
@@ -142,9 +155,9 @@ int main(int argc, char** argv)
         auto csv = opendaq_editor.instance_.addFunctionBlock("BasicCsvRecorder");
         csv.getInputPorts()[0].connect(dev.getSignalsRecursive()[0]);
     }
-    else if (connection_string == "voice")
+    else if (connection_string == "voice" || connection_string == "ai")
     {
-        AddVoiceChain(opendaq_editor.instance_);
+        AddVoiceChain(opendaq_editor.instance_, connection_string == "ai", voice_file);
     }
     else if (!connection_string.empty())
     {

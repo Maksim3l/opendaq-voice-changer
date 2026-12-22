@@ -42,6 +42,19 @@ make
 ./bin/opendaq-gui
 ```
 
+### AI Voice
+
+The AI Voice block speaks with the voice of a short recording. Its model is a
+separate download of about 570 MB:
+
+```sh
+cmake --build . --target voice_model
+./bin/opendaq-gui -c ai
+```
+
+Choose a clean recording of 10 to 20 seconds as "Voice file". Only use your own
+voice, or one whose owner agrees. The output follows about 0.6 s behind.
+
 ## Acknowledgements
 
  - [openDAQ](https://opendaq.com)
@@ -49,6 +62,10 @@ make
  - [Dear ImGui](https://github.com/ocornut/imgui) for the overall GUI
  - ImGui node editor was adapted from [this gist](https://gist.github.com/ChemistAion/0cd64b71711d81661344af040c142c1c)
  - [ImPlot](https://github.com/epezent/implot) for plotting data
+ - [MeanVC2](https://github.com/ASLP-lab/MeanVC2) (Apache-2.0), exported as
+   [MeanVC2-ONNX](https://huggingface.co/kiarina/MeanVC2-ONNX), for the AI Voice
+   block. Its speaker encoder is CC BY-SA 3.0 and is not part of this repository
+ - [ONNX Runtime](https://onnxruntime.ai) for running that model
  - [ImSearch](https://github.com/GuusKemperman/imsearch) for searchable combo boxes
 
 ## License
