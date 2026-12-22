@@ -6,9 +6,9 @@ $build = (Resolve-Path (Join-Path $root $Build)).Path
 $bin = Join-Path $build 'bin'
 $deps = Join-Path $build '_deps'
 
-$cache = Get-Content (Join-Path $build 'CMakeCache.txt')
-$module = ($cache | Select-String '^FETCHCONTENT_SOURCE_DIR_VOICE_FB_MODULE:PATH=(.+)$').Matches.Groups[1].Value
-if (-not $module) { $module = Join-Path $deps 'voice_fb_module-src' }
+# A local copy of the voice module, if the build uses one
+$local = Select-String -LiteralPath (Join-Path $build 'CMakeCache.txt') -Pattern '^FETCHCONTENT_SOURCE_DIR_VOICE_FB_MODULE:\w+=(.+)$'
+$module = if ($local) { $local.Matches[0].Groups[1].Value } else { Join-Path $deps 'voice_fb_module-src' }
 
 $name = "opendaq-voice-changer-$Version-win64"
 $out = Join-Path $root "dist\$name"
