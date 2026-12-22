@@ -20,6 +20,10 @@ void RenderMessages(ImVec2 bottom_right)
             ++i;
     }
 
+    // Not on top of an open menu
+    if (ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
+        return;
+
     const Theme& theme = CurrentTheme();
     const float u = ImGui::GetFontSize() / 14.0f;
     const float width = 270.0f * u;

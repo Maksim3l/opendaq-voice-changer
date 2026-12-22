@@ -1,6 +1,7 @@
 #include "node_panel.h"
 #include "utils.h"
 #include <algorithm>
+#include <filesystem>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -167,6 +168,9 @@ void NodePanels::Clear()
     panels_.clear();
 }
 
+// Not a property: recorders are started and stopped through an interface of their own.
+static const std::string RecordingRow = "@Recording";
+
 float NodePanels::Add(const std::string& uid, const daq::ComponentPtr& component)
 {
     Panel panel;
@@ -245,6 +249,15 @@ float NodePanels::Add(const std::string& uid, const daq::ComponentPtr& component
     {
         // A property that cannot be read stays off the node, the Properties window still lists it.
     }
+    if (canCastTo<daq::IRecorder>(component))
+    {
+        Row row;
+        row.type = Row::Type::Switch;
+        row.property = RecordingRow;
+        row.label = "Record";
+        row.core_type = daq::ctBool;
+        panel.rows.push_back(std::move(row));
+    }
 
     int ports = 0;
     if (canCastTo<daq::IFunctionBlock>(component))
@@ -265,6 +278,7 @@ float NodePanels::Add(const std::string& uid, const daq::ComponentPtr& component
     if (auto old = old_panels_.find(uid); old != old_panels_.end())
     {
         panel.window_ms = old->second.window_ms;
+        panel.recording_since = old->second.recording_since;
         panel.gain = old->second.gain;
     }
 
@@ -335,6 +349,15 @@ void NodePanels::ReadValues(Panel& panel)
     {
         try
         {
+            if (row.property == RecordingRow)
+            {
+                row.value = (bool)daq::RecorderPtr(castTo<daq::IRecorder>(panel.component)).getIsRecording() ? 1.0 : 0.0;
+                if (row.value == 0.0)
+                    panel.recording_since = -1.0;
+                else if (panel.recording_since < 0.0)
+                    panel.recording_since = ImGui::GetTime();
+                continue;
+            }
             const daq::BaseObjectPtr value = panel.component.getPropertyValue(row.property);
             if (row.type == Row::Type::Choice)
             {
@@ -490,6 +513,46 @@ void NodePanels::WriteObject(Panel& panel, Row& row, const daq::BaseObjectPtr& v
     ReadValues(panel);
 }
 
+// "voice.wav" becomes "voice 2.wav" when there is already a recording with that name.
+static std::string UnusedPath(const std::string& path)
+{
+    const auto wanted = std::filesystem::u8path(path);
+    auto free = wanted;
+    std::error_code error;
+    for (int number = 2; std::filesystem::exists(free, error) && number < 10000; ++number)
+    {
+        free = wanted;
+        free.replace_filename(std::filesystem::u8path(wanted.stem().u8string() + " " + std::to_string(number) + wanted.extension().u8string()));
+    }
+    return free.u8string();
+}
+
+void NodePanels::ToggleRecording(Panel& panel)
+{
+    try
+    {
+        const daq::RecorderPtr recorder = castTo<daq::IRecorder>(panel.component);
+        if (recorder.getIsRecording())
+            recorder.stopRecording();
+        else
+        {
+            for (const Row& row : panel.rows)
+                if (row.path_kind == PathKind::SaveFile && !row.text.empty())
+                    if (const std::string path = UnusedPath(row.text); path != row.text)
+                        panel.component.setPropertyValue(row.property, path);
+            recorder.startRecording();
+            if (!recorder.getIsRecording() && on_error)
+                on_error("Cannot record: the file cannot be written");
+        }
+    }
+    catch (const std::exception& e)
+    {
+        if (on_error)
+            on_error(std::string("Cannot record, is something connected? ") + e.what());
+    }
+    ReadValues(panel);
+}
+
 void NodePanels::Write(Panel& panel, Row& row, double value)
 {
     if (row.type == Row::Type::Slider)
@@ -529,7 +592,9 @@ void NodePanels::Press(const std::string& uid, ImVec2 pos, float width, bool is_
     else if (pressed_.kind == Target::Kind::Row)
     {
         Row& row = panel.rows[pressed_.row];
-        if (row.type == Row::Type::Switch)
+        if (row.property == RecordingRow)
+            ToggleRecording(panel);
+        else if (row.type == Row::Type::Switch)
             Write(panel, row, row.value != 0.0 ? 0.0 : 1.0);
         else if (row.type == Row::Type::Slider && is_double)
         {
@@ -816,6 +881,28 @@ void NodePanels::Draw(const std::string& uid, ImDrawList* draw_list, ImRect node
         }
         if (is_over)
             draw_list->AddRectFilled(box.Min, box.Max, theme.row_hover, rounding);
+
+        if (row.property == RecordingRow)
+        {
+            const bool on = row.value != 0.0;
+            if (on)
+                draw_list->AddRectFilled(box.Min, box.Max, WithAlpha(theme.change_strong, is_over ? 0.85f : 1.0f), rounding);
+            char text[32] = "Record";
+            if (on)
+            {
+                const int seconds = (int)(ImGui::GetTime() - panel.recording_since);
+                snprintf(text, sizeof(text), "Stop  %d:%02d", seconds / 60, seconds % 60);
+            }
+            const float mark = 9.0f * scale, gap = 7.0f * scale;
+            const ImVec2 size = TextSize(text, text_size);
+            const ImVec2 at(box.GetCenter().x - (mark + gap + size.x) * 0.5f, box.GetCenter().y);
+            if (on)
+                draw_list->AddRectFilled(ImVec2(at.x, at.y - mark * 0.5f), ImVec2(at.x + mark, at.y + mark * 0.5f), IM_COL32_WHITE, 1.5f * scale);
+            else
+                draw_list->AddCircleFilled(ImVec2(at.x + mark * 0.5f, at.y), mark * 0.5f, theme.change_strong);
+            draw_list->AddText(font, text_size, ImVec2(at.x + mark + gap, at.y - size.y * 0.5f), on ? IM_COL32_WHITE : theme.text, text);
+            continue;
+        }
 
         const float text_y = box.GetCenter().y - text_size * 0.5f;
         const ImU32 label_color = WithAlpha(row.read_only ? theme.text_dim : alert ? theme.header_text : theme.text, alpha);

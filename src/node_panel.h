@@ -72,6 +72,7 @@ private:
         float top = 0.0f; // where the panel starts, under the sockets
         bool has_bypass = false;
         bool bypassed = false;
+        double recording_since = -1.0;
         bool has_scope = false;
         bool has_input = false;
         bool has_level = false;
@@ -96,6 +97,7 @@ private:
     void ReadValues(Panel& panel);
     void CaptureScope(Panel& panel);
     void Write(Panel& panel, Row& row, double value);
+    void ToggleRecording(Panel& panel);
     void WriteObject(Panel& panel, Row& row, const daq::BaseObjectPtr& value);
     void DrawScope(Panel& panel, ImDrawList* draw_list, ImRect rect, float scale, float alpha, bool hovered);
     std::shared_ptr<SignalTap> TapFor(const daq::SignalPtr& signal, std::string& id);

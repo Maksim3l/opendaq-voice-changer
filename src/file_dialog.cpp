@@ -45,6 +45,11 @@ static std::string ShowPathDialog(PathKind kind, const std::string& current, HWN
             if (kind == PathKind::OpenFile)
                 dialog->SetFileTypes(2, filters);
 
+            // A new file gets the same extension as the current one, also when only its name is typed
+            const auto extension = std::filesystem::u8path(current).extension().wstring();
+            if (is_save && extension.size() > 1)
+                dialog->SetDefaultExtension(extension.c_str() + 1);
+
             // Start where the current file is
             std::error_code error;
             const auto folder = std::filesystem::u8path(current).parent_path();
