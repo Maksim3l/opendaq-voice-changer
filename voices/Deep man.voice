@@ -1,0 +1,11 @@
+# A larger speaker and only a little lower, because a big pitch change sounds fake
+block VoiceNoiseGate 276 0
+  set Threshold=-55
+block VoicePitchShift 552 0
+  set Semitones=-4
+  set VoiceSize=1.18
+  set Melody=0.85
+wire -1 0 0 0
+wire 0 0 1 0
+wire 1 0 -1 0
+output 828 0

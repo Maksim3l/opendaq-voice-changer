@@ -2,6 +2,7 @@
 #include <opendaq/opendaq.h>
 #include "nodes.h"
 #include "node_panel.h"
+#include "voices.h"
 #include "properties_window.h"
 #include "component_cache.h"
 #include "signals_window.h"
@@ -104,6 +105,7 @@ public:
 
     ImGui::ImGuiNodes nodes_;
     NodePanels panels_;
+    VoiceBar voice_bar_;
     void AddNodePanel(CachedComponent* cached, const std::string& id);
 
     PropertiesWindow properties_window_;

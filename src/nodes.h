@@ -229,6 +229,9 @@ public:
     ImVec2 ScreenToCanvas(ImVec2 position) const { return (position - nodes_imgui_window_pos_ - scroll_) / scale_; }
     // Puts the node so that this input sits at the position, as soon as the node exists
     void PlaceByInput(const ImGuiNodesUid& node_uid, const ImGuiNodesUid& input_uid, ImVec2 position);
+    // The top left corner, in the units of the sizes in theme.h
+    std::optional<ImVec2> NodePosition(const ImGuiNodesUid& uid) const;
+    void PlaceNode(const ImGuiNodesUid& uid, ImVec2 position);
     // Keeps a loose wire on screen while a menu asks what to connect it to. An empty uid removes it.
     void ShowLooseWire(const ImGuiNodesUid& output_uid, ImVec2 position);
     void SetSelectedNodes(const std::vector<ImGuiNodesUid>& selected_ids);

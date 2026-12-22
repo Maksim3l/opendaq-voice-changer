@@ -2023,7 +2023,10 @@ void OpenDAQNodeEditor::Render()
         panels_.Update();
         for (const auto& [id, cached] : folders_)
             nodes_.SetBypassed(id, panels_.IsBypassed(id));
+        voice_bar_.Render(instance_, nodes_);
+        ImGui::PushClipRect(ImGui::GetCursorScreenPos(), ImGui::GetWindowPos() + ImGui::GetWindowSize(), true);
         nodes_.Update();
+        ImGui::PopClipRect();
         panels_.RenderPopups();
         RenderAddAfterMenu();
         RenderNestedNodePopup();

@@ -1,0 +1,7 @@
+block VoiceNoiseGate 276 0
+  set Threshold=-55
+block VoiceAutotune 552 0
+wire -1 0 0 0
+wire 0 0 1 0
+wire 1 0 -1 0
+output 828 0

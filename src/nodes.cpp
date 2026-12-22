@@ -191,7 +191,7 @@ void ImGuiNodes::UpdateCanvasGeometry(ImDrawList* draw_list)
     mouse_ = ImGui::GetMousePos();
 
     {
-        ImVec2 min = ImGui::GetWindowContentRegionMin();
+        ImVec2 min = ImGui::GetCursorPos(); // under the voices
         ImVec2 max = ImGui::GetWindowContentRegionMax();
 
         nodes_imgui_window_pos_ = ImGui::GetWindowPos() + min;
@@ -2765,6 +2765,17 @@ void ImGuiNodes::FitView()
 void ImGuiNodes::PlaceByInput(const ImGuiNodesUid& node_uid, const ImGuiNodesUid& input_uid, ImVec2 position)
 {
     placements_.push_back({node_uid, input_uid, position});
+}
+
+std::optional<ImVec2> ImGuiNodes::NodePosition(const ImGuiNodesUid& uid) const
+{
+    const auto it = nodes_by_uid_.find(uid);
+    return it != nodes_by_uid_.end() ? std::optional<ImVec2>(it->second->area_node_.Min / Unit()) : std::nullopt;
+}
+
+void ImGuiNodes::PlaceNode(const ImGuiNodesUid& uid, ImVec2 position)
+{
+    placements_.push_back({uid, "", position * Unit()});
 }
 
 void ImGuiNodes::ShowLooseWire(const ImGuiNodesUid& output_uid, ImVec2 position)

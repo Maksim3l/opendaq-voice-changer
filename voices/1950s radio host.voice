@@ -1,0 +1,13 @@
+# Forward and lively, over an old radio
+block VoiceNoiseGate 276 0
+  set Threshold=-55
+block VoicePitchShift 552 0
+  set VoiceSize=1.08
+  set Melody=1.5
+  set Lift=-1.5
+block VoiceOldRadio 828 0
+wire -1 0 0 0
+wire 0 0 1 0
+wire 1 0 2 0
+wire 2 0 -1 0
+output 1104 0

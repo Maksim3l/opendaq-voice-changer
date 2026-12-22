@@ -1,0 +1,12 @@
+# High, with a lot of up and down, and long sounds that glide up
+block VoiceNoiseGate 276 0
+  set Threshold=-55
+block VoicePitchShift 552 0
+  set Semitones=5
+  set VoiceSize=0.86
+  set Melody=2
+  set Lift=4
+wire -1 0 0 0
+wire 0 0 1 0
+wire 1 0 -1 0
+output 828 0

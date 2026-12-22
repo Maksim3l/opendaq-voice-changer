@@ -133,7 +133,7 @@ target_include_directories(imgui PUBLIC ${SDL2_INCLUDE_DIRS})
 target_link_libraries(imgui PUBLIC SDL2::SDL2 SDL2::SDL2main OpenGL::GL) 
 
 
-add_executable(${PROJECT_NAME} src/main.cpp src/nodes.cpp src/opendaq_control.cpp src/properties_window.cpp src/component_cache.cpp src/signals_window.cpp src/signal.cpp src/tree_view_window.cpp src/node_panel.cpp src/signal_tap.cpp src/file_dialog.cpp src/messages.cpp)
+add_executable(${PROJECT_NAME} src/main.cpp src/nodes.cpp src/opendaq_control.cpp src/properties_window.cpp src/component_cache.cpp src/signals_window.cpp src/signal.cpp src/tree_view_window.cpp src/node_panel.cpp src/signal_tap.cpp src/file_dialog.cpp src/messages.cpp src/voices.cpp)
 execute_process(
   COMMAND git rev-parse --short HEAD
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -151,4 +151,7 @@ add_custom_command(
     $<TARGET_FILE_DIR:${PROJECT_NAME}>
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
     ${CMAKE_SOURCE_DIR}/fonts/fa-solid-900.ttf
-    $<TARGET_FILE_DIR:${PROJECT_NAME}>)
+    $<TARGET_FILE_DIR:${PROJECT_NAME}>
+  COMMAND ${CMAKE_COMMAND} -E copy_directory
+    ${CMAKE_SOURCE_DIR}/voices
+    $<TARGET_FILE_DIR:${PROJECT_NAME}>/voices)
