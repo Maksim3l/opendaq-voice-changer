@@ -1,60 +1,69 @@
-openDAQ Graph GUI
-=================
+openDAQ voice changer
+=====================
 
-A graph-based user interface for [openDAQ](https://opendaq.com).
+Change your voice while you speak, by wiring [openDAQ](https://opendaq.com)
+function blocks together. Every block shows what goes in and, below it, what
+comes out, coloured by how much it changed.
 
-![Image](https://github.com/user-attachments/assets/a600e20e-7e2f-4e01-92f5-5312948fa25a)
+This is a fork of the [openDAQ Graph GUI](https://github.com/adolenc/opendaq-graph-gui)
+by Andrej Dolenc with a new look. The blocks come from the
+[openDAQ voice module](https://github.com/Maksim3l/opendaq-voice-module).
 
-## Features
+## Voices
 
- - Great for overviews of complex dataflows
- - Responsive user interface with immediate feedback
- - Edit properties of multiple components at once
- - Automatic signal plotting for selected components
- - Quick signal previews on hover
- - Simple connecting and disconnecting of signals
- - Trivial adding of nested function blocks or devices
- - Color-coded components based on their parent device
- - Errors and warnings discoverable at glance
+Click one in the bar at the top:
 
-## Getting Started
+ - **1950s radio host**
+ - **Autotune**
+ - **Monster**
+ - **Oh my gawd girl**
+ - **Robot**
+ - **Stadium announcer**
 
-### Prebuilt Binaries
+Autotune and Robot work at once. The others speak with a real human voice and
+need the AI model, see below.
 
-Nightly prebuilt binaries are available for 64 bit Windows, and Linux on the
-[releases page](https://github.com/adolenc/opendaq-graph-gui/releases), on other
-platforms you will need to build the project from source. The prebuilt binaries
-come with reference function blocks and devices from openDAQ.
+**Save voice** keeps the blocks you see as a new voice. **New AI voice** records
+12 seconds and makes a voice of it. Only use your own voice, or the voice of
+someone who agrees. What you make stays in the `voices` folder on your computer
+and is ignored by git.
 
-### Building From Source
+## Start
 
-OpenGL dev library is required to build this project.
-Other dependencies are fetched and built automatically using CMake.
+Get the zip from the [releases](https://github.com/Maksim3l/opendaq-voice-changer/releases),
+unpack it and:
 
-E.g. to build on Linux, clone the repository and run the following commands
-from the project directory:
+ 1. Run `Download AI voices.cmd` once. It downloads 2.3 GB.
+ 2. Run `Start voice changer.cmd`.
+ 3. Put your headphones on and untick **Mute** on the Speaker Output block.
+
+It needs 64 bit Windows and about 3 GB of free memory for the AI voices. If it
+does not start, install the latest
+[Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist).
+
+## Use
+
+ - Right-click an empty place to add a block, or drag from an output
+ - Drag from an output to an input to connect them. A new wire replaces the old one
+ - The power button on a block lets the sound pass unchanged
+ - Click the small plot to see more time
+
+## Build
+
+Needs CMake 3.24 and Visual Studio 2022 or later. openDAQ and everything else is
+fetched and built with it, so the first build takes a while.
 
 ```sh
-mkdir build
-cd build
-cmake ..
-make
-./bin/opendaq-gui
+cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+cmake --build build --target human_model   # the AI model, 2.3 GB
+./build/bin/opendaq-gui -c voice
 ```
 
-### AI Voice
+To work on the voice module at the same time, add
+`-DFETCHCONTENT_SOURCE_DIR_VOICE_FB_MODULE=<your copy of it>`.
 
-The AI Voice block speaks with the voice of a short recording. Its model is a
-separate download of about 570 MB:
-
-```sh
-cmake --build . --target voice_model   # small and quick, 570 MB
-cmake --build . --target human_model   # real human voices, 2.3 GB
-./bin/opendaq-gui -c ai
-```
-
-Choose a clean recording of 10 to 20 seconds as "Voice file". Only use your own
-voice, or one whose owner agrees. The output follows about 0.6 s behind.
+`tools/package.ps1` makes the zip of a release.
 
 ## Acknowledgements
 
@@ -63,10 +72,11 @@ voice, or one whose owner agrees. The output follows about 0.6 s behind.
  - [Dear ImGui](https://github.com/ocornut/imgui) for the overall GUI
  - ImGui node editor was adapted from [this gist](https://gist.github.com/ChemistAion/0cd64b71711d81661344af040c142c1c)
  - [ImPlot](https://github.com/epezent/implot) for plotting data
- - [MeanVC2](https://github.com/ASLP-lab/MeanVC2) (Apache-2.0), exported as
-   [MeanVC2-ONNX](https://huggingface.co/kiarina/MeanVC2-ONNX), for the AI Voice
-   block. Its speaker encoder is CC BY-SA 3.0 and is not part of this repository
- - [ONNX Runtime](https://onnxruntime.ai) for running that model
+ - [openDAQ Graph GUI](https://github.com/adolenc/opendaq-graph-gui) by Andrej Dolenc
+ - [Hi-Fi TTS dataset](https://www.openslr.org/109) (CC BY 4.0) for the recordings,
+   see `voices/CREDITS.txt`
+ - The AI models are credited in the
+   [voice module](https://github.com/Maksim3l/opendaq-voice-module#credits)
  - [ImSearch](https://github.com/GuusKemperman/imsearch) for searchable combo boxes
 
 ## License
