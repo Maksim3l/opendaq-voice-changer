@@ -44,6 +44,9 @@ set(OPENDAQ_GENERATE_CSHARP_BINDINGS OFF CACHE BOOL "")
 set(BOOST_LOCALE_ENABLE_ICU OFF CACHE BOOL "")
 FetchContent_MakeAvailable(openDAQ)
 
+# voice changer function blocks
+add_subdirectory(modules/voice_fb_module)
+
 # IconFontCppHeaders - fontawesome icons
 FetchContent_Declare(
   IconFontCppHeaders
