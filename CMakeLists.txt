@@ -151,7 +151,6 @@ add_custom_command(
     $<TARGET_FILE_DIR:${PROJECT_NAME}>
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
     ${CMAKE_SOURCE_DIR}/fonts/fa-solid-900.ttf
-    $<TARGET_FILE_DIR:${PROJECT_NAME}>
-  COMMAND ${CMAKE_COMMAND} -E copy_directory
-    ${CMAKE_SOURCE_DIR}/voices
-    $<TARGET_FILE_DIR:${PROJECT_NAME}>/voices)
+    $<TARGET_FILE_DIR:${PROJECT_NAME}>)
+# On every build, so a changed voice arrives without a changed program
+add_custom_target(voices ALL COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_SOURCE_DIR}/voices $<TARGET_FILE_DIR:${PROJECT_NAME}>/voices)

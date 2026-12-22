@@ -25,5 +25,6 @@ private:
     std::vector<std::filesystem::path> files_;
     double listed_at_ = -10.0;
     std::string current_;
+    int fit_in_ = 0; // frames until the new blocks are on the canvas
     char name_[64] = {};
 };

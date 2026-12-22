@@ -327,6 +327,8 @@ void VoiceBar::ListFiles()
 void VoiceBar::Render(const daq::InstancePtr& instance, ImGui::ImGuiNodes& nodes)
 {
     ListFiles();
+    if (fit_in_ > 0 && --fit_in_ == 0)
+        nodes.FitView();
     const Theme& theme = CurrentTheme();
     const float u = ImGui::GetFontSize() / 14.0f;
     const auto report = [](const char* what, const std::exception& e)
@@ -366,6 +368,7 @@ void VoiceBar::Render(const daq::InstancePtr& instance, ImGui::ImGuiNodes& nodes
                 {
                     current_ = name;
                     Load(instance, nodes, file);
+                    fit_in_ = 3;
                 }
                 catch (const std::exception& e) { report(name.c_str(), e); }
             }

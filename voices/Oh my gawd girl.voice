@@ -1,12 +1,16 @@
-# High, with a lot of up and down, and long sounds that glide up
+# A real lively woman, higher, with a lot of up and down, and long sounds that glide up
 block VoiceNoiseGate 276 0
   set Threshold=-55
-block VoicePitchShift 552 0
-  set Semitones=5
-  set VoiceSize=0.86
-  set Melody=2
-  set Lift=4
+block VoiceAiVoice 552 0
+  set Model=1
+  set VoiceFile=app:voices/Lively woman.wav
+block VoicePitchShift 828 0
+  set Semitones=2
+  set VoiceSize=0.97
+  set Melody=1.5
+  set Lift=3
 wire -1 0 0 0
 wire 0 0 1 0
-wire 1 0 -1 0
-output 828 0
+wire 1 0 2 0
+wire 2 0 -1 0
+output 1104 0

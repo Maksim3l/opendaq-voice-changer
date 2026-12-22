@@ -1,0 +1,19 @@
+# The radio host in front of a full stadium
+block VoiceNoiseGate 276 0
+  set Threshold=-55
+block VoiceAiVoice 552 0
+  set Model=1
+  set VoiceFile=app:voices/Radio host.wav
+block VoicePitchShift 828 0
+  set VoiceSize=1.05
+  set Melody=1.4
+  set Lift=1
+block VoiceHall 1104 0
+  set Size=0.95
+  set Echo=0.45
+wire -1 0 0 0
+wire 0 0 1 0
+wire 1 0 2 0
+wire 2 0 3 0
+wire 3 0 -1 0
+output 1380 0

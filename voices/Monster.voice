@@ -1,0 +1,18 @@
+# The deep man, much larger and lower, in a cave
+block VoiceNoiseGate 276 0
+  set Threshold=-55
+block VoiceAiVoice 552 0
+  set Model=1
+  set VoiceFile=app:voices/Deep man.wav
+block VoicePitchShift 828 0
+  set Semitones=-5
+  set VoiceSize=1.3
+block VoiceHall 1104 0
+  set Size=0.5
+  set Echo=0.3
+wire -1 0 0 0
+wire 0 0 1 0
+wire 1 0 2 0
+wire 2 0 3 0
+wire 3 0 -1 0
+output 1380 0
