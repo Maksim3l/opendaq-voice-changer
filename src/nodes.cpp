@@ -782,7 +782,6 @@ void ImGuiNodes::Update()
 void ImGuiNodes::ProcessInteractions()
 {
     static bool blocked_by_imgui_interaction = false;
-    static int last_double_click_frame = -1;
 
     const ImGuiIO& io = ImGui::GetIO();
     
@@ -987,7 +986,6 @@ void ImGuiNodes::ProcessInteractions()
                     SET_FLAG(active_input_->source_node_->state_, ImGuiNodesNodeStateFlag_Selected);
                     SortSelectedNodesOrder();
                     MoveSelectedNodesIntoView();
-                    last_double_click_frame = ImGui::GetFrameCount();
                 }
 
                 return;
@@ -1293,6 +1291,7 @@ void ImGuiNodes::ProcessInteractions()
 
     if (ImGui::IsMouseReleased(0))
     {
+        const bool was_press_blocked = blocked_by_imgui_interaction; // for example a click that closed a menu
         if (OtherImGuiWindowIsBlockingInteraction() || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
             blocked_by_imgui_interaction = true;
         else
@@ -1302,19 +1301,15 @@ void ImGuiNodes::ProcessInteractions()
         {
         case ImGuiNodesState_Default:
         {
-            if (io.MouseDragMaxDistanceSqr[0] < (io.MouseDragThreshold * io.MouseDragThreshold) &&
-                !OtherImGuiWindowIsBlockingInteraction() &&
-                !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) &&
-                !minimap_rect_.Contains(mouse_))
+            // A click on empty canvas
+            const ImRect canvas(nodes_imgui_window_pos_, nodes_imgui_window_pos_ + nodes_imgui_window_size_);
+            if (!was_press_blocked && !blocked_by_imgui_interaction && !io.KeyCtrl && canvas.Contains(io.MouseClickedPos[0]) && canvas.Contains(mouse_) &&
+                !minimap_rect_.Contains(io.MouseClickedPos[0]) && io.MouseDragMaxDistanceSqr[0] < io.MouseDragThreshold * io.MouseDragThreshold)
             {
-                if (ImGui::GetFrameCount() - last_double_click_frame < 10)
-                    return;
-
-                if (callbacks.on_empty_space_click)
-                {
-                    ImVec2 position = (mouse_ - scroll_ - nodes_imgui_window_pos_) / scale_;
-                    callbacks.on_empty_space_click(position);
-                }
+                for (ImGuiNodesNode* node : nodes_)
+                    CLEAR_FLAG(node->state_, ImGuiNodesNodeStateFlag_Selected);
+                ClearAllConnectorSelections();
+                SortSelectedNodesOrder();
             }
             return;
         }
