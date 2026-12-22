@@ -338,6 +338,9 @@ void OpenDAQNodeEditor::AddNodePanel(CachedComponent* cached, const std::string&
     style.title = GetNodeTitle(cached->component_);
     style.details = id;
     style.category = GetNodeCategory(cached->component_);
+    if (canCastTo<daq::IFunctionBlock>(cached->component_))
+        if (const auto type = daq::FunctionBlockPtr(castTo<daq::IFunctionBlock>(cached->component_)).getFunctionBlockType(); type.assigned())
+            RememberCategory(type.getId().toStdString(), style.category);
     style.stripe = cached->color_index_;
     style.panel_height = panels_.Add(id, cached->component_);
     nodes_.SetStyle(id, style);
@@ -754,21 +757,13 @@ void OpenDAQNodeEditor::OnOutputDropped(const ImGui::ImGuiNodesUid& output_uid, 
     add_after_entries_.clear();
     try
     {
-        for (const auto& [id, type] : instance_.getAvailableFunctionBlockTypes())
-        {
-            AddAfterEntry entry;
-            entry.id = id.toStdString();
-            entry.name = type.getName().assigned() && type.getName().getLength() > 0 ? type.getName().toStdString() : entry.id;
-            entry.description = type.getDescription().assigned() ? type.getDescription().toStdString() : "";
-            add_after_entries_.push_back(entry);
-        }
+        add_after_entries_ = ListBlockTypes(instance_.getAvailableFunctionBlockTypes());
     }
     catch (const std::exception& e)
     {
         ImGui::InsertNotification({ImGuiToastType::Error, DEFAULT_NOTIFICATION_DURATION_MS, "Failed to get available function blocks: %s", e.what()});
         return;
     }
-    std::sort(add_after_entries_.begin(), add_after_entries_.end(), [](const AddAfterEntry& a, const AddAfterEntry& b) { return a.name < b.name; });
 
     add_after_output_ = output_uid;
     add_after_position_ = position;
@@ -836,18 +831,13 @@ void OpenDAQNodeEditor::RenderAddAfterMenu()
             ImSearch::SearchBar("Type to search, Enter adds the first one");
             bool is_first = true;
             const bool enter = !add_after_just_opened_ && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
-            const float height = ImGui::GetTextLineHeightWithSpacing();
-            for (const AddAfterEntry& entry : add_after_entries_)
+            for (const BlockType& entry : add_after_entries_)
             {
-                ImSearch::SearchableItem(entry.name.c_str(), [&, height](const char*)
+                ImSearch::SearchableItem(entry.name.c_str(), [&](const char*)
                 {
-                    ImGui::PushID(entry.id.c_str());
-                    if (ImGui::Selectable(entry.name.c_str(), false, 0, ImVec2(0.0f, height)) || (enter && is_first))
+                    if (RenderBlockType(entry) || (enter && is_first))
                         picked = entry.id;
                     is_first = false;
-                    if (!entry.description.empty())
-                        ImGui::SetItemTooltip("%s", entry.description.c_str());
-                    ImGui::PopID();
                 });
             }
             ImSearch::EndSearch();
@@ -985,6 +975,39 @@ void OpenDAQNodeEditor::OnSelectionChanged(const std::vector<ImGui::ImGuiNodesUi
     tree_view_window_.OnSelectionChanged(selected_ids_, all_components_);
 }
 
+std::vector<OpenDAQNodeEditor::BlockType> OpenDAQNodeEditor::ListBlockTypes(const daq::DictPtr<daq::IString, daq::IFunctionBlockType>& types)
+{
+    std::vector<BlockType> list;
+    if (!types.assigned())
+        return list;
+    for (const auto& [id, type] : types)
+    {
+        BlockType entry;
+        entry.id = id.toStdString();
+        entry.name = type.getName().assigned() && type.getName().getLength() > 0 ? type.getName().toStdString() : entry.id;
+        entry.description = type.getDescription().assigned() ? type.getDescription().toStdString() : "";
+        entry.category = GuessCategory(entry.id);
+        list.push_back(entry);
+    }
+    std::sort(list.begin(), list.end(), [](const BlockType& a, const BlockType& b) { return a.category != b.category ? a.category < b.category : a.name < b.name; });
+    for (size_t i = 0; i < list.size(); ++i)
+        list[i].is_first = i == 0 || list[i].category != list[i - 1].category;
+    return list;
+}
+
+bool OpenDAQNodeEditor::RenderBlockType(const BlockType& type)
+{
+    // The headings only make sense while the list is in its own order
+    if (type.is_first && *ImSearch::GetUserQuery() == 0)
+        ImGui::TextDisabled("%s", CategoryName(type.category));
+    ImGui::PushID(type.id.c_str());
+    CategoryIconItem(type.category);
+    const bool is_picked = ImGui::Selectable(type.name.c_str());
+    ImGui::SetItemTooltip("%s%s%s", type.description.c_str(), type.description.empty() ? "" : "\n", type.id.c_str());
+    ImGui::PopID();
+    return is_picked;
+}
+
 void OpenDAQNodeEditor::RenderFunctionBlockOptions(daq::ComponentPtr parent_component, const std::string& parent_id, std::optional<ImVec2> position)
 {
     if (!fb_options_cache_valid_)
@@ -1021,6 +1044,7 @@ void OpenDAQNodeEditor::RenderFunctionBlockOptions(daq::ComponentPtr parent_comp
             ImGui::InsertNotification({ImGuiToastType::Error, DEFAULT_NOTIFICATION_DURATION_MS, "Failed to get available function blocks: Unknown error"});
             cached_available_fbs_ = nullptr;
         }
+        available_types_ = ListBlockTypes(cached_available_fbs_);
         fb_options_cache_valid_ = true;
     }
 
@@ -1033,11 +1057,11 @@ void OpenDAQNodeEditor::RenderFunctionBlockOptions(daq::ComponentPtr parent_comp
     if (ImSearch::BeginSearch())
     {
         ImSearch::SearchBar();
-        for (const auto [fb_id, desc] : cached_available_fbs_)
+        for (const BlockType& type : available_types_)
         {
-            std::string fb_id_str = fb_id.toStdString();
-            ImSearch::SearchableItem(fb_id_str.c_str(), [=](const char*) {
-                if (ImGui::MenuItem(fb_id_str.c_str()))
+            ImSearch::SearchableItem(type.name.c_str(), [=](const char*) {
+                const daq::StringPtr fb_id = type.id;
+                if (RenderBlockType(type))
                 {
                     try
                     {
@@ -1130,14 +1154,6 @@ void OpenDAQNodeEditor::RenderFunctionBlockOptions(daq::ComponentPtr parent_comp
                     {
                         ImGui::InsertNotification({ImGuiToastType::Error, DEFAULT_NOTIFICATION_DURATION_MS, "Failed to add function block: Unknown error"});
                     }
-                }
-
-                if (ImGui::BeginItemTooltip())
-                {
-                    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 35.0f);
-                    ImGui::TextUnformatted(desc.getDescription().toStdString().c_str());
-                    ImGui::PopTextWrapPos();
-                    ImGui::EndTooltip();
                 }
             });
         }
@@ -1279,7 +1295,25 @@ void OpenDAQNodeEditor::RenderDeviceOptions(daq::ComponentPtr parent_component, 
     {
         for (const auto& device : discovered_devices_sorted_)
         {
-            if (ImGui::MenuItem((device.name + " (" + device.connection_string + ")").c_str()))
+            // The name first, then as much of the address as fits. Hover for all of it.
+            ImGui::PushID(device.connection_string.c_str());
+            CategoryIconItem(NodeCategory::Device);
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            const float right = at.x + ImGui::GetContentRegionAvail().x;
+            const bool is_picked = ImGui::Selectable("##device");
+            ImGui::SetItemTooltip("%s\n%s", device.name.c_str(), device.connection_string.c_str());
+            ImGui::PopID();
+            ImDrawList* draw_list = ImGui::GetWindowDrawList();
+            draw_list->AddText(at, ImGui::GetColorU32(ImGuiCol_Text), device.name.c_str());
+            const ImVec2 address(at.x + ImGui::CalcTextSize(device.name.c_str()).x + ImGui::GetFontSize(), at.y);
+            const ImVec2 size = ImGui::CalcTextSize(device.connection_string.c_str());
+            if (address.x < right - ImGui::GetFontSize() * 3.0f)
+            {
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::RenderTextEllipsis(draw_list, address, ImVec2(right, at.y + size.y), right, device.connection_string.c_str(), nullptr, &size);
+                ImGui::PopStyleColor();
+            }
+            if (is_picked)
             {
                 if (add_device(device.connection_string))
                     ImGui::CloseCurrentPopup();
@@ -1351,9 +1385,11 @@ void OpenDAQNodeEditor::RenderPopupMenu(ImGui::ImGuiNodes* /*nodes*/, ImVec2 pos
 {
     CloseablePopupHeader("Add a nested component");
 
-    float total_width = 600.0f;
-    float left_width = 240.0f;
-    float child_height = 500.0f;
+    const float em = ImGui::GetFontSize();
+    const ImVec2 screen = ImGui::GetMainViewport()->WorkSize;
+    const float total_width = ImMin(em * 54.0f, screen.x * 0.9f);
+    const float left_width = total_width * 0.28f;
+    const float child_height = ImMin(em * 48.0f, screen.y * 0.75f);
     if (ImGui::BeginChild("ParentTree", ImVec2(left_width, child_height), ImGuiChildFlags_None))
     {
         ImGui::TextDisabled("Parent node");

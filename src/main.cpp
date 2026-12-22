@@ -325,7 +325,7 @@ int main(int argc, char** argv)
                 ImGui::DockBuilderSetNodeSize(dockspace_id, viewport->WorkSize);
 
                 ImGuiID dock_main_id = dockspace_id;
-                ImGuiID dock_id_left = ImGui::DockBuilderSplitNode(dock_main_id, ImGuiDir_Left, 0.12f, nullptr, &dock_main_id);
+                ImGuiID dock_id_left = ImGui::DockBuilderSplitNode(dock_main_id, ImGuiDir_Left, 0.15f, nullptr, &dock_main_id);
                 ImGuiID dock_id_bottom = ImGui::DockBuilderSplitNode(dock_main_id, ImGuiDir_Down, 0.24f, nullptr, &dock_main_id);
                 ImGuiID dock_id_right = ImGui::DockBuilderSplitNode(dock_main_id, ImGuiDir_Right, 0.20f, nullptr, &dock_main_id);
 

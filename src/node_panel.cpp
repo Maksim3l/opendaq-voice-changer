@@ -38,6 +38,40 @@ SignalKind GetSignalKind(const daq::DataDescriptorPtr& descriptor)
     }
 }
 
+static std::unordered_map<std::string, NodeCategory> known_categories;
+
+void RememberCategory(const std::string& type_id, NodeCategory category)
+{
+    known_categories[type_id] = category;
+}
+
+NodeCategory GuessCategory(const std::string& type_id)
+{
+    if (const auto it = known_categories.find(type_id); it != known_categories.end())
+        return it->second;
+    const auto ends_with = [&](const std::string& end) { return type_id.size() >= end.size() && type_id.compare(type_id.size() - end.size(), end.size(), end) == 0; };
+    for (const char* end : {"Input", "Source", "Generator", "WavReader", "FileReader"})
+        if (ends_with(end))
+            return NodeCategory::Source;
+    for (const char* end : {"Output", "Writer", "Recorder", "Sink"})
+        if (ends_with(end))
+            return NodeCategory::Output;
+    return NodeCategory::Effect;
+}
+
+void CategoryIconItem(NodeCategory category)
+{
+    const float size = ImGui::GetTextLineHeight();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const ImVec2 box(size * 1.35f, size);
+    ImGui::GetWindowDrawList()->AddRectFilled(at, at + box, CurrentTheme().category[(int)category], 3.0f);
+    const float icon_size = size * 0.72f;
+    const ImVec2 icon = ImGui::GetFont()->CalcTextSizeA(icon_size, FLT_MAX, 0.0f, CategoryIcon(category));
+    ImGui::GetWindowDrawList()->AddText(ImGui::GetFont(), icon_size, at + (box - icon) * 0.5f, CurrentTheme().header_text, CategoryIcon(category));
+    ImGui::Dummy(box);
+    ImGui::SameLine();
+}
+
 NodeCategory GetNodeCategory(const daq::ComponentPtr& component)
 {
     if (canCastTo<daq::IDevice>(component))

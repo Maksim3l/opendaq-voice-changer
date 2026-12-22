@@ -1,6 +1,7 @@
 #pragma once
 #include <opendaq/opendaq.h>
 #include "component_cache.h"
+#include "theme.h"
 #include <vector>
 #include <string>
 #include <unordered_set>
@@ -24,5 +25,6 @@ private:
     void CheckTreeNodeClicked(const std::string& component_guid);
 
     std::unordered_set<std::string> selected_component_guids_;
+    std::unordered_map<std::string, NodeCategory> categories_;
     std::unordered_map<std::string, bool> pending_expansion_states_;
 };

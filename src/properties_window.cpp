@@ -536,6 +536,20 @@ void PropertiesWindow::RenderComponent(SharedCachedComponent& shared_cached_comp
         }
     }
 
+    // Room for the widest name on the right, the value fields take the rest
+    const bool grows_with_content = ImGui::GetCurrentWindow()->ChildFlags & ImGuiChildFlags_AutoResizeX;
+    if (!grows_with_content)
+    {
+        float widest = 0.0f;
+        for (const auto* list : {&shared_cached_component.attributes_, &shared_cached_component.properties_,
+                                 &shared_cached_component.signal_descriptor_properties_, &shared_cached_component.signal_domain_descriptor_properties_})
+            for (const SharedCachedProperty& property : *list)
+                if (property.type_ != daq::ctBool && (show_debug_properties_ || !property.is_debug_property_))
+                    widest = ImMax(widest, ImGui::CalcTextSize(property.display_name_.c_str(), nullptr, true).x);
+        const float available = ImGui::GetContentRegionAvail().x;
+        ImGui::PushItemWidth(ImMax(available * 0.3f, available - widest - ImGui::GetStyle().ItemInnerSpacing.x));
+    }
+
     for (SharedCachedProperty& cached_attr : shared_cached_component.attributes_)
         RenderProperty(cached_attr, &shared_cached_component);
 
@@ -567,6 +581,9 @@ void PropertiesWindow::RenderComponent(SharedCachedComponent& shared_cached_comp
             ImGui::EndTabBar();
         }
     }
+
+    if (!grows_with_content)
+        ImGui::PopItemWidth();
 }
 
 void PropertiesWindow::RenderChildren(SharedCachedComponent& shared_cached_component)

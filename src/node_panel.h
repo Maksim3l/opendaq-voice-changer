@@ -11,6 +11,11 @@
 
 SignalKind GetSignalKind(const daq::DataDescriptorPtr& descriptor);
 NodeCategory GetNodeCategory(const daq::ComponentPtr& component);
+// A type does not say what ports its blocks have. Until one has been added this goes by how the type is named.
+NodeCategory GuessCategory(const std::string& type_id);
+void RememberCategory(const std::string& type_id, NodeCategory category);
+// A small coloured icon at the cursor, as on the header of the nodes. The next item follows on the same line.
+void CategoryIconItem(NodeCategory category);
 // The name of the block type, with a number when there are several, unless the user renamed the component
 std::string GetNodeTitle(const daq::ComponentPtr& component);
 

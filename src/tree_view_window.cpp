@@ -2,6 +2,7 @@
 #include "imgui.h"
 #include "imsearch.h"
 #include "utils.h"
+#include "node_panel.h"
 #include "IconsFontAwesome6.h"
 #include <string>
 
@@ -111,7 +112,23 @@ void TreeViewWindow::RenderTreeNode(const CachedComponent* component, const std:
         if (!component->operation_mode_.empty())
             display_label += " [" + component->operation_mode_ + "]";
 
-        bool open = ImGui::TreeNodeEx(component_guid.c_str(), local_flags, "%s", display_label.c_str());
+        // The same colour and icon as on the node
+        const bool is_node = canCastTo<daq::IDevice>(component->component_) || canCastTo<daq::IFunctionBlock>(component->component_);
+        const ImVec2 row = ImGui::GetCursorScreenPos();
+        bool open = ImGui::TreeNodeEx(component_guid.c_str(), local_flags, "%s%s", is_node ? "       " : "", display_label.c_str());
+        if (is_node)
+        {
+            auto it = categories_.find(component_guid);
+            if (it == categories_.end())
+                it = categories_.emplace(component_guid, GetNodeCategory(component->component_)).first;
+            const float size = ImGui::GetTextLineHeight();
+            const ImVec2 at(row.x + ImGui::GetTreeNodeToLabelSpacing(), row.y + 1.0f);
+            ImDrawList* draw_list = ImGui::GetWindowDrawList();
+            const ImVec2 icon = ImGui::GetFont()->CalcTextSizeA(size * 0.72f, FLT_MAX, 0.0f, CategoryIcon(it->second));
+            const ImVec2 box(size * 1.2f, size);
+            draw_list->AddRectFilled(at, ImVec2(at.x + box.x, at.y + box.y), CurrentTheme().category[(int)it->second], 3.0f);
+            draw_list->AddText(ImGui::GetFont(), size * 0.72f, ImVec2(at.x + (box.x - icon.x) * 0.5f, at.y + (box.y - icon.y) * 0.5f), CurrentTheme().header_text, CategoryIcon(it->second));
+        }
 
         if (has_color)
             ImGui::PopStyleColor();

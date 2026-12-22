@@ -68,8 +68,11 @@ public:
     daq::ComponentPtr dragged_input_port_component_;
 
     // The menu that opens where a wire is dropped
-    struct AddAfterEntry { std::string id, name, description; };
-    std::vector<AddAfterEntry> add_after_entries_;
+    struct BlockType { std::string id, name, description; NodeCategory category; bool is_first; };
+    static std::vector<BlockType> ListBlockTypes(const daq::DictPtr<daq::IString, daq::IFunctionBlockType>& types);
+    static bool RenderBlockType(const BlockType& type);
+    std::vector<BlockType> add_after_entries_;
+    std::vector<BlockType> available_types_;
     std::string add_after_output_;
     ImVec2 add_after_position_;
     bool add_after_just_opened_ = false;
