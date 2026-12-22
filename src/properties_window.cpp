@@ -405,8 +405,21 @@ void PropertiesWindow::RenderProperty(SharedCachedProperty& cached_prop, SharedC
                     const float width = ImGui::CalcItemWidth();
                     const float before = ImGui::GetCursorPosX();
                     if (ImGui::Button(ICON_FA_FOLDER_OPEN))
-                        if (const std::string path = AskForPath(path_kind, value); !path.empty())
-                            SetValue(value = path);
+                    {
+                        std::vector<std::pair<std::string, CachedProperty>> targets;
+                        for (const CachedProperty* target : cached_prop.target_properties_)
+                            targets.push_back({target->owner_->uid_, *target});
+                        AskForPath(path_kind, value, [targets, components = all_components_](const std::string& path) mutable
+                        {
+                            // A component may be gone by now
+                            for (auto& [id, property] : targets)
+                                if (const auto it = components->find(id); it != components->end())
+                                {
+                                    property.owner_ = it->second.get();
+                                    property.SetValue(path);
+                                }
+                        });
+                    }
                     ImGui::SetItemTooltip("Choose in Explorer");
                     ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
                     ImGui::SetNextItemWidth(width - (ImGui::GetCursorPosX() - before));

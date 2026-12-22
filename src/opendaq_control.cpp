@@ -1,6 +1,7 @@
 #include "opendaq_control.h"
 #include "utils.h"
 #include "ImGuiNotify.hpp"
+#include "messages.h"
 #include "imgui_stdlib.h"
 #include "implot.h"
 #include "imsearch.h"
@@ -1771,6 +1772,80 @@ void OpenDAQNodeEditor::OnInputDropped(const ImGui::ImGuiNodesUid& input_uid, st
     ImGui::OpenPopup("AddInputMenu");
 }
 
+CachedComponent* OpenDAQNodeEditor::FindCause(CachedComponent* cached) const
+{
+    for (int step = 0; step < 100 && canCastTo<daq::IFunctionBlock>(cached->component_); ++step)
+    {
+        CachedComponent* before = nullptr;
+        for (const daq::InputPortPtr& port : daq::FunctionBlockPtr(castTo<daq::IFunctionBlock>(cached->component_)).getInputPorts())
+        {
+            const daq::SignalPtr signal = port.getSignal();
+            if (!signal.assigned() || (signal.getDescriptor().assigned() && signal.getDescriptor() != daq::NullDataDescriptor()))
+                continue;
+            for (daq::ComponentPtr parent = signal.getParent(); parent.assigned() && !before; parent = parent.getParent())
+                if (const auto it = folders_.find(parent.getGlobalId().toStdString()); it != folders_.end())
+                    if (!it->second->error_message_.empty() || !it->second->warning_message_.empty())
+                        before = it->second;
+            if (before)
+                break;
+        }
+        if (!before)
+            break;
+        cached = before;
+    }
+    return cached;
+}
+
+void OpenDAQNodeEditor::ShowNewProblems()
+{
+    std::vector<CachedComponent*> causes;
+    for (auto it = new_problems_.begin(); it != new_problems_.end();)
+    {
+        const auto cached = folders_.find(it->first);
+        if (cached != folders_.end() && std::chrono::steady_clock::now() - it->second < std::chrono::milliseconds(400))
+        {
+            ++it;
+            continue;
+        }
+        if (cached != folders_.end())
+        {
+            CachedComponent* cause = cached->second;
+            try
+            {
+                cause = FindCause(cause);
+            }
+            catch (const std::exception&)
+            {
+                // A block that was removed meanwhile. Its own message is still right.
+            }
+            if (std::find(causes.begin(), causes.end(), cause) == causes.end())
+                causes.push_back(cause);
+        }
+        it = new_problems_.erase(it);
+    }
+
+    for (const CachedComponent* cause : causes)
+    {
+        const bool is_error = !cause->error_message_.empty();
+        std::string text = is_error ? cause->error_message_ : cause->warning_message_;
+        if (const size_t severity = text.find(": "); severity != std::string::npos)
+            text = text.substr(severity + 2);
+        if (text.empty())
+            text = is_error ? "Has an error" : "Has a warning";
+        ImGuiToast toast(is_error ? ImGuiToastType::Error : ImGuiToastType::Warning, DEFAULT_NOTIFICATION_DURATION_MS, "%s", text.c_str());
+        toast.setTitle("%s", GetNodeTitle(cause->component_).c_str());
+        toast.setOnButtonPress([this, id = cause->component_.getGlobalId().toStdString()]
+        {
+            if (folders_.find(id) == folders_.end())
+                return;
+            nodes_.SetSelectedNodes({id});
+            OnSelectionChanged({id});
+            nodes_.MoveSelectedNodesIntoView();
+        });
+        ImGui::InsertNotification(toast);
+    }
+}
+
 void OpenDAQNodeEditor::Render()
 {
     {
@@ -1794,15 +1869,18 @@ void OpenDAQNodeEditor::Render()
                     if (!cached->error_message_.empty())
                     {
                         nodes_.SetError(component_id, cached->error_message_);
-                        ImGui::InsertNotification({ImGuiToastType::Error, DEFAULT_NOTIFICATION_DURATION_MS, "'%s' error: %s", comp.getName().toStdString().c_str(), cached->error_message_.c_str()});
+                        new_problems_.emplace(component_id, std::chrono::steady_clock::now());
                     }
                     else if (!cached->warning_message_.empty())
                     {
                         nodes_.SetWarning(component_id, cached->warning_message_);
-                        ImGui::InsertNotification({ImGuiToastType::Warning, DEFAULT_NOTIFICATION_DURATION_MS, "'%s' warning: %s", comp.getName().toStdString().c_str(), cached->warning_message_.c_str()});
+                        new_problems_.emplace(component_id, std::chrono::steady_clock::now());
                     }
                     else
+                    {
                         nodes_.SetOk(component_id);
+                        new_problems_.erase(component_id);
+                    }
 
                     break;
                 }
@@ -1913,6 +1991,8 @@ void OpenDAQNodeEditor::Render()
         }
         event_id_queue_.clear();
     }
+    DeliverPath();
+    ShowNewProblems();
 
     properties_window_.Render();
     for (auto it = cloned_properties_windows_.begin(); it != cloned_properties_windows_.end(); )
@@ -1946,5 +2026,5 @@ void OpenDAQNodeEditor::Render()
         RenderNestedNodePopup();
     }
     ImGui::End();
-
+    RenderMessages(nodes_.MessageCorner());
 }

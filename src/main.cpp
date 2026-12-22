@@ -362,11 +362,6 @@ int main(int argc, char** argv)
         ImGui::ShowDemoWindow();
 #endif
 
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.f);
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.f);
-        ImGui::RenderNotifications();
-        ImGui::PopStyleVar(2);
-
         ImGui::Render();
         if (picture.IsOn() && picture.IsTime())
         {

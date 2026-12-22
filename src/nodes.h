@@ -224,6 +224,8 @@ public:
     void SetBypassed(const ImGuiNodesUid& uid, bool bypassed);
     void SetOutputKind(const ImGuiNodesUid& output_uid, SignalKind kind);
     void FitView();
+    // Where messages go: above the map, away from the blocks
+    ImVec2 MessageCorner() const { return ImVec2(minimap_rect_.Max.x, minimap_rect_.Min.y - 12.0f); }
     ImVec2 ScreenToCanvas(ImVec2 position) const { return (position - nodes_imgui_window_pos_ - scroll_) / scale_; }
     // Puts the node so that this input sits at the position, as soon as the node exists
     void PlaceByInput(const ImGuiNodesUid& node_uid, const ImGuiNodesUid& input_uid, ImVec2 position);

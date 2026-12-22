@@ -19,13 +19,16 @@ PathKind GetPathKind(const std::string& property_name, bool is_output)
 #include <shobjidl.h>
 #include <wrl/client.h>
 #include <filesystem>
+#include <memory>
+#include <mutex>
+#include <thread>
 
 bool HasPathDialog()
 {
     return true;
 }
 
-std::string AskForPath(PathKind kind, const std::string& current)
+static std::string ShowPathDialog(PathKind kind, const std::string& current, HWND owner)
 {
     using Microsoft::WRL::ComPtr;
     const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
@@ -51,7 +54,7 @@ std::string AskForPath(PathKind kind, const std::string& current)
 
             ComPtr<IShellItem> item;
             PWSTR path = nullptr;
-            if (SUCCEEDED(dialog->Show(GetActiveWindow())) && SUCCEEDED(dialog->GetResult(&item)) && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
+            if (SUCCEEDED(dialog->Show(owner)) && SUCCEEDED(dialog->GetResult(&item)) && SUCCEEDED(item->GetDisplayName(SIGDN_FILESYSPATH, &path)))
             {
                 chosen = std::filesystem::path(path).u8string();
                 CoTaskMemFree(path);
@@ -62,14 +65,66 @@ std::string AskForPath(PathKind kind, const std::string& current)
         CoUninitialize();
     return chosen;
 }
+
+struct OpenDialog
+{
+    std::mutex mutex;
+    bool is_done = false;
+    std::string path;
+    std::function<void(const std::string&)> on_chosen;
+};
+static std::shared_ptr<OpenDialog> open_dialog;
+
+// The window needs a thread of its own. The audio library puts the main thread in the multithreaded COM apartment,
+// where Show() waits without handling window messages, and the dialog in turn waits for its owner to handle them.
+void AskForPath(PathKind kind, const std::string& current, std::function<void(const std::string&)> on_chosen)
+{
+    if (open_dialog)
+        return;
+    open_dialog = std::make_shared<OpenDialog>();
+    open_dialog->on_chosen = std::move(on_chosen);
+    std::thread([dialog = open_dialog, kind, current, owner = GetActiveWindow()]
+    {
+        std::string path;
+        try
+        {
+            path = ShowPathDialog(kind, current, owner);
+        }
+        catch (const std::exception&)
+        {
+            // Such as a path that is not valid text. Nothing is chosen then.
+        }
+        std::scoped_lock lock(dialog->mutex);
+        dialog->path = path;
+        dialog->is_done = true;
+    }).detach();
+}
+
+void DeliverPath()
+{
+    if (!open_dialog)
+        return;
+    {
+        std::scoped_lock lock(open_dialog->mutex);
+        if (!open_dialog->is_done)
+            return;
+    }
+    const auto dialog = std::move(open_dialog);
+    open_dialog = nullptr;
+    if (!dialog->path.empty())
+        dialog->on_chosen(dialog->path);
+}
 #else
 bool HasPathDialog()
 {
     return false;
 }
 
-std::string AskForPath(PathKind, const std::string&)
+void AskForPath(PathKind, const std::string&, std::function<void(const std::string&)>)
 {
-    return "";
+}
+
+void DeliverPath()
+{
 }
 #endif

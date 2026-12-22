@@ -573,8 +573,19 @@ void NodePanels::Release(const std::string& uid, ImVec2 pos, float width)
         return;
     if (row.path_kind != PathKind::None && HasPathDialog())
     {
-        if (const std::string path = AskForPath(row.path_kind, row.text); !path.empty())
-            WriteObject(it->second, it->second.rows[target.row], daq::String(path));
+        AskForPath(row.path_kind, row.text, [this, uid, property = row.property](const std::string& path)
+        {
+            // The block may be gone or changed by now
+            const auto panel = panels_.find(uid);
+            if (panel == panels_.end())
+                return;
+            for (Row& row : panel->second.rows)
+                if (row.property == property)
+                {
+                    WriteObject(panel->second, row, daq::String(path));
+                    break;
+                }
+        });
         return;
     }
     popup_uid_ = uid;

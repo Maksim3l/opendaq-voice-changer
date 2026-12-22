@@ -125,6 +125,12 @@ public:
     int next_color_index_ = 1;
     int next_clone_id_ = 1;
 
+    // Blocks with a new warning or error. Shown a moment later, when the blocks after them have reacted too.
+    std::unordered_map<std::string, std::chrono::steady_clock::time_point> new_problems_;
+    void ShowNewProblems();
+    // The block that starts the problem: follows inputs without data back to a block that has a problem itself.
+    CachedComponent* FindCause(CachedComponent* cached) const;
+
     std::mutex event_mutex_;
     std::vector<std::pair<daq::ComponentPtr, daq::CoreEventArgsPtr>> event_id_queue_;
 
