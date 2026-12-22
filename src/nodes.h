@@ -259,7 +259,7 @@ private:
     ImVec2 loose_wire_end_;
     int still_frames_ = 0;
     ImVec2 last_canvas_size_;
-    bool show_legend_ = true;
+    bool show_legend_ = false;
 
     ImRect active_dragging_selection_area_;
     ImVec4 active_dragging_connection_;

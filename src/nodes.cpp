@@ -2628,7 +2628,7 @@ void ImGuiNodes::ClearAllConnectorSelections()
 
 void ImGuiNodes::SaveSettings(ImGuiTextBuffer* buf)
 {
-    buf->appendf("Canvas=%.0f,%.0f,%.3f,%d\n", scroll_.x, scroll_.y, scale_, show_legend_ ? 1 : 0);
+    buf->appendf("Canvas=%.0f,%.0f,%.3f,%d\n", scroll_.x, scroll_.y, scale_, show_legend_ ? 2 : 0);
 
     for (const auto* node : nodes_)
     {
@@ -2651,10 +2651,10 @@ void ImGuiNodes::SaveSettings(ImGuiTextBuffer* buf)
 void ImGuiNodes::LoadSettings(const char* line)
 {
     float sx, sy, s;
-    int legend = 1;
+    int legend = 0;
     if (sscanf(line, "Canvas=%f,%f,%f,%d", &sx, &sy, &s, &legend) == 4)
     {
-        show_legend_ = legend != 0;
+        show_legend_ = legend == 2; // 1 was written when it was open by default
         scroll_.x = sx;
         scroll_.y = sy;
         scale_ = std::clamp(s, 0.1f, 3.0f);
@@ -2743,7 +2743,7 @@ void ImGuiNodes::FitView()
     scroll_.y = ImMin(margin.y * 1.5f, (nodes_imgui_window_size_.y - all.GetHeight() * scale_) * 0.5f) - all.Min.y * scale_;
 
     // Fold the legend away when it would cover a block
-    const ImRect legend(ImVec2(0.0f, nodes_imgui_window_size_.y - 212.0f * Unit()), ImVec2(436.0f * Unit(), nodes_imgui_window_size_.y));
+    const ImRect legend(ImVec2(0.0f, nodes_imgui_window_size_.y - 117.0f * Unit()), ImVec2(320.0f * Unit(), nodes_imgui_window_size_.y));
     for (const ImGuiNodesNode* node : nodes_)
         if (legend.Overlaps(ImRect(node->area_node_.Min * scale_ + scroll_, node->area_node_.Max * scale_ + scroll_)))
             show_legend_ = false;
@@ -2794,7 +2794,7 @@ void ImGuiNodes::RenderLegend()
 {
     const Theme& theme = CurrentTheme();
     const float u = Unit();
-    const ImVec2 size = show_legend_ ? ImVec2(420.0f, 196.0f) * u : ImVec2(84.0f, 30.0f) * u;
+    const ImVec2 size = show_legend_ ? ImVec2(304.0f, 101.0f) * u : ImVec2(66.0f, 24.0f) * u;
     if (nodes_imgui_window_size_.x < size.x + 40.0f * u || nodes_imgui_window_size_.y < size.y + 40.0f * u)
         return;
 
@@ -2810,36 +2810,36 @@ void ImGuiNodes::RenderLegend()
         {
             if (ImGui::InvisibleButton("Show", size))
                 show_legend_ = true;
-            draw_list->AddText(at + ImVec2(14.0f, 8.0f) * u, ImGui::IsItemHovered() ? theme.text : theme.text_dim, "Legend");
+            draw_list->AddText(at + ImVec2(11.0f, 5.0f) * u, ImGui::IsItemHovered() ? theme.text : theme.text_dim, "Legend");
         }
         else
         {
-            const auto text = [&](float x, float y, ImU32 color, const char* what) { draw_list->AddText(at + ImVec2(x, y) * u, color, what); };
-            text(14.0f, 10.0f, theme.text, "Legend");
-            ImGui::SetCursorPos(ImVec2(size.x - 52.0f * u, 4.0f * u));
-            if (ImGui::InvisibleButton("Hide", ImVec2(46.0f, 24.0f) * u))
+            const float font_size = ImGui::GetFontSize() * 0.86f;
+            const auto text = [&](float x, float y, ImU32 color, const char* what)
+            { draw_list->AddText(ImGui::GetFont(), font_size, at + ImVec2(x, y) * u, color, what); };
+            if (ImGui::InvisibleButton("Hide", size))
                 show_legend_ = false;
-            text(420.0f - 44.0f, 10.0f, ImGui::IsItemHovered() ? theme.text : theme.text_dim, "Hide");
+            const bool is_hovered = ImGui::IsItemHovered();
 
+            const char* kinds[] = {"Decimals", "Whole numbers", "Vector", "Struct", "Not connected"};
+            const char* changes[] = {"Coming in", "Small change", "Medium", "Strong"};
+            const char* categories[] = {"Source", "Effect", "Output", "Device", "Channel"};
+            const ImU32 colors[] = {theme.scope_in, theme.change_small, theme.change_medium, theme.change_strong};
             for (int i = 0; i < 5; ++i)
             {
-                const float y = 34.0f + i * 23.0f;
-                draw_list->AddRectFilled(at + ImVec2(14.0f, y) * u, at + ImVec2(36.0f, y + 19.0f) * u, theme.category[i], 4.0f * u);
-                DrawTextCenteredScaled(draw_list, at + ImVec2(25.0f, y + 9.5f) * u, 1.0f, theme.header_text, CategoryIcon((NodeCategory)i), 0.85f);
-                text(44.0f, y + 2.0f, theme.text, CategoryName((NodeCategory)i));
-                DrawSocket(draw_list, at + ImVec2(222.0f, y + 9.5f) * u, 0.85f, (SignalKind)i, i != (int)SignalKind::Unknown, false);
-                text(238.0f, y + 2.0f, theme.text, SignalKindName((SignalKind)i));
+                const float y = 8.0f + i * 17.0f;
+                draw_list->AddRectFilled(at + ImVec2(10.0f, y) * u, at + ImVec2(25.0f, y + 14.0f) * u, theme.category[i], 3.0f * u);
+                DrawTextCenteredScaled(draw_list, at + ImVec2(17.5f, y + 7.0f) * u, 1.0f, theme.header_text, CategoryIcon((NodeCategory)i), 0.62f);
+                text(31.0f, y + 1.0f, theme.text, categories[i]);
+                DrawSocket(draw_list, at + ImVec2(98.0f, y + 7.0f) * u, 0.7f, (SignalKind)i, i != (int)SignalKind::Unknown, false);
+                text(108.0f, y + 1.0f, theme.text, kinds[i]);
+                if (i < 4)
+                {
+                    draw_list->AddRectFilled(at + ImVec2(202.0f, y + 5.5f) * u, at + ImVec2(214.0f, y + 8.5f) * u, colors[i], 1.5f * u);
+                    text(220.0f, y + 1.0f, theme.text, changes[i]);
+                }
             }
-
-            const float y = 164.0f;
-            const ImU32 colors[] = {theme.scope_in, theme.change_small, theme.change_medium, theme.change_strong};
-            const char* names[] = {"What it gets", "Small change", "Medium", "Strong"};
-            const float x[] = {14.0f, 130.0f, 250.0f, 340.0f};
-            for (int i = 0; i < 4; ++i)
-            {
-                draw_list->AddRectFilled(at + ImVec2(x[i], y + 5.0f) * u, at + ImVec2(x[i] + 18.0f, y + 9.0f) * u, colors[i], 2.0f * u);
-                text(x[i] + 24.0f, y, theme.text, names[i]);
-            }
+            text(220.0f, 77.0f, is_hovered ? theme.text : theme.text_dim, "Hide");
         }
     }
     ImGui::EndChild();
