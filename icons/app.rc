@@ -1,0 +1,2 @@
+// The first icon is the one Windows shows for the program, its window and the taskbar
+1 ICON "app.ico"
