@@ -25,7 +25,7 @@ endif()
 FetchContent_Declare(
   openDAQ
   GIT_REPOSITORY https://github.com/openDAQ/openDAQ.git
-  GIT_TAG c6fc80f4864f97ba41b0297d05a28b036e5e8474
+  GIT_TAG 31c8f388f51f02d055554bd3a9c7d306bb6c8920 # main as of 2026-12-22
   ${OPENDAQ_PATCH_COMMAND}
 )
 set(OPENDAQ_ENABLE_TESTS OFF CACHE BOOL "")
