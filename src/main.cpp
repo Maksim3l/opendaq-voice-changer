@@ -50,8 +50,8 @@ static void AddVoiceChain(const daq::InstancePtr& instance, bool use_ai, const s
     }
     else
     {
-        voice.setPropertyValue("Semitones", -3.0);
-        voice.setPropertyValue("VoiceSize", 1.08);
+        // A larger speaker at the same pitch. Lowering the pitch as well soon sounds artificial.
+        voice.setPropertyValue("VoiceSize", 1.1);
     }
     delivery.setPropertyValue("Melody", 1.4);
 
@@ -119,7 +119,7 @@ int main(int argc, char** argv)
             printf("  --file <recording>                 Play this sound file in place of the microphone.\n");
             printf("  --voice <recording>                The voice to speak with in the \"ai\" example.\n");
             printf("  --picture <file.bmp>               Save a picture of the app after a few seconds, without showing a window, and exit.\n");
-            printf("  --picture-input <steps>            Mouse for that picture: \"seconds,x,y,button;...\", button is 1 while held.\n");
+            printf("  --picture-input <steps>            Mouse for that picture: \"seconds,x,y,button;...\", button is 1 (left) or 2 (right) while held.\n");
             printf("  --picture-type <text>              Text typed after the mouse steps, followed by Enter.\n");
             printf("  --version, -v                      Display program and openDAQ version.\n");
             printf("  --help, -h                         Show this help message.\n");
