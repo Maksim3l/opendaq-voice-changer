@@ -23,6 +23,8 @@ static void AddVoiceChain(const daq::InstancePtr& instance, bool use_ai, const s
     auto mic = instance.addFunctionBlock("VoiceMicInput");
     auto gate = instance.addFunctionBlock("VoiceNoiseGate");
     auto voice = instance.addFunctionBlock(use_ai ? "VoiceAiVoice" : "VoicePitchShift");
+    // Behind the AI voice, which follows the pitch and the melody of the speaker
+    auto delivery = use_ai ? instance.addFunctionBlock("VoicePitchShift") : voice;
     auto radio = instance.addFunctionBlock("VoiceOldRadio");
     auto speaker = instance.addFunctionBlock("VoiceSpeakerOutput");
 
@@ -45,17 +47,23 @@ static void AddVoiceChain(const daq::InstancePtr& instance, bool use_ai, const s
     if (use_ai)
     {
         voice.setPropertyValue("VoiceFile", voice_file);
+        // Announcers of the 1950s spoke high and forward, not deep.
+        delivery.setPropertyValue("Semitones", 7.0);
+        delivery.setPropertyValue("VoiceSize", 0.92);
     }
     else
     {
         voice.setPropertyValue("Semitones", -3.0);
         voice.setPropertyValue("VoiceSize", 1.08);
     }
-    radio.setPropertyValue("Static", 0.02);
+    delivery.setPropertyValue("Melody", 1.4);
+    radio.setPropertyValue("Static", 0.01);
 
     gate.getInputPorts()[0].connect(mic.getSignals()[0]);
     voice.getInputPorts()[0].connect(gate.getSignals()[0]);
-    radio.getInputPorts()[0].connect(voice.getSignals()[0]);
+    if (use_ai)
+        delivery.getInputPorts()[0].connect(voice.getSignals()[0]);
+    radio.getInputPorts()[0].connect(delivery.getSignals()[0]);
     speaker.getInputPorts()[0].connect(radio.getSignals()[0]);
 }
 
