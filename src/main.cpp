@@ -84,6 +84,10 @@ int main(int argc, char** argv)
         {
             picture.ReadInput(argv[++i]);
         }
+        else if (arg == "--picture-type" && i + 1 < argc)
+        {
+            picture.typed = argv[++i];
+        }
         else if (arg == "--help" || arg == "-h")
         {
             printf("Usage: %s [options]\n", argv[0]);
@@ -93,6 +97,7 @@ int main(int argc, char** argv)
             printf("  --light-mode                       Use light theme instead of dark theme.\n");
             printf("  --picture <file.bmp>               Save a picture of the app after a few seconds, without showing a window, and exit.\n");
             printf("  --picture-input <steps>            Mouse for that picture: \"seconds,x,y,button;...\", button is 1 while held.\n");
+            printf("  --picture-type <text>              Text typed after the mouse steps, followed by Enter.\n");
             printf("  --version, -v                      Display program and openDAQ version.\n");
             printf("  --help, -h                         Show this help message.\n");
             return 0;

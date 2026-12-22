@@ -14,6 +14,8 @@ struct PictureRun
 
     std::string file;
     std::vector<Step> steps;
+    std::string typed; // sent after the last step, with Enter at the end
+    int typed_frame = 0;
     size_t next = 0;
 
     bool IsOn() const { return !file.empty(); }
@@ -41,9 +43,16 @@ struct PictureRun
             io.AddMousePosEvent(steps[next].x, steps[next].y);
             io.AddMouseButtonEvent(0, steps[next].down);
         }
+        if (typed.empty() || next < steps.size() || (!steps.empty() && ImGui::GetTime() < steps.back().time + 0.3))
+            return;
+        ++typed_frame;
+        if (typed_frame == 1)
+            io.AddInputCharactersUTF8(typed.c_str());
+        else if (typed_frame == 10 || typed_frame == 11)
+            io.AddKeyEvent(ImGuiKey_Enter, typed_frame == 10);
     }
 
-    bool IsTime() const { return ImGui::GetTime() > (steps.empty() ? 3.0 : steps.back().time + 0.7); }
+    bool IsTime() const { return ImGui::GetTime() > (steps.empty() ? 3.0 : steps.back().time + (typed.empty() ? 0.7 : 1.8)); }
 
     bool Save(int width, int height) const
     {

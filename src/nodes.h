@@ -86,6 +86,7 @@ struct ImGuiNodesCallbacks
     std::function<void(const ImGuiNodesUid&)> on_signal_active_toggle;
     std::function<void(const ImGuiNodesUid&, std::optional<ImVec2>)> on_input_dropped;
     std::function<void(ImVec2)> on_empty_space_click;
+    std::function<void(const ImGuiNodesUid&, ImVec2)> on_output_dropped; // on empty canvas
 
     // The panel under the sockets. Positions are in pixels at 100 % zoom from the top left corner of the node.
     std::function<bool(const ImGuiNodesUid&, ImVec2 pos, float width)> panel_hit;
@@ -223,6 +224,10 @@ public:
     void SetBypassed(const ImGuiNodesUid& uid, bool bypassed);
     void SetOutputKind(const ImGuiNodesUid& output_uid, SignalKind kind);
     void FitView();
+    // Puts the node so that this input sits at the position, as soon as the node exists
+    void PlaceByInput(const ImGuiNodesUid& node_uid, const ImGuiNodesUid& input_uid, ImVec2 position);
+    // Keeps a loose wire on screen while a menu asks what to connect it to. An empty uid removes it.
+    void ShowLooseWire(const ImGuiNodesUid& output_uid, ImVec2 position);
     void SetSelectedNodes(const std::vector<ImGuiNodesUid>& selected_ids);
     void MoveSelectedNodesIntoView();
     void ClearNodeConnections(const ImGuiNodesUid& node_uid);
@@ -244,6 +249,11 @@ private:
     ImVec2 scroll_;
     float scale_;
     bool fit_view_ = false;
+    struct Placement { ImGuiNodesUid node, input; ImVec2 position; };
+    std::vector<Placement> placements_;
+    ImGuiNodesUid loose_wire_output_;
+    bool is_unplugging_ = false; // the wire being dragged was pulled off an input
+    ImVec2 loose_wire_end_;
     int still_frames_ = 0;
     ImVec2 last_canvas_size_;
     bool show_legend_ = true;

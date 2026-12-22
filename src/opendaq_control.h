@@ -34,6 +34,9 @@ public:
     void OnSignalActiveToggle(const ImGui::ImGuiNodesUid& uid);
     void OnInputDropped(const ImGui::ImGuiNodesUid& input_uid, std::optional<ImVec2> position);
     void OnEmptySpaceClick(ImVec2 position);
+    void OnOutputDropped(const ImGui::ImGuiNodesUid& output_uid, ImVec2 position);
+    void RenderAddAfterMenu();
+    void AddAfter(const std::string& type_id);
     void RenderNestedNodePopup();
     void ShowStartupPopup();
     void RetrieveConnections();
@@ -61,6 +64,13 @@ public:
     std::optional<ImVec2> add_button_drop_position_;
 
     daq::ComponentPtr dragged_input_port_component_;
+
+    // The menu that opens where a wire is dropped
+    struct AddAfterEntry { std::string id, name, description; };
+    std::vector<AddAfterEntry> add_after_entries_;
+    std::string add_after_output_;
+    ImVec2 add_after_position_;
+    bool add_after_just_opened_ = false;
 
     struct DiscoveredDeviceEntry
     {

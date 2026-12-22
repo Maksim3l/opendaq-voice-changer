@@ -262,6 +262,7 @@ void OpenDAQNodeEditor::Init()
     nodes_.callbacks.on_input_dropped = [this](const ImGui::ImGuiNodesUid& id, std::optional<ImVec2> pos) { OnInputDropped(id, pos); };
     nodes_.callbacks.on_empty_space_click = [this](ImVec2 pos) { OnEmptySpaceClick(pos); };
 
+    nodes_.callbacks.on_output_dropped = [this](const ImGui::ImGuiNodesUid& id, ImVec2 pos) { OnOutputDropped(id, pos); };
     nodes_.callbacks.panel_hit = [this](const ImGui::ImGuiNodesUid& id, ImVec2 pos, float width) { return panels_.Hit(id, pos, width); };
     nodes_.callbacks.on_panel_press = [this](const ImGui::ImGuiNodesUid& id, ImVec2 pos, float width, bool is_double) { panels_.Press(id, pos, width, is_double); };
     nodes_.callbacks.on_panel_drag = [this](const ImGui::ImGuiNodesUid& id, ImVec2 pos, float width) { panels_.Drag(id, pos, width); };
@@ -690,8 +691,136 @@ void OpenDAQNodeEditor::OnConnectionCreated(const ImGui::ImGuiNodesUid& output_i
     if (auto it = input_ports_.find(input_id); it != input_ports_.end())
         input_port = castTo<daq::IInputPort>(it->second->component_);
 
-    if (signal.assigned() && input_port.assigned())
+    if (!signal.assigned() || !input_port.assigned())
+        return;
+    try
+    {
         input_port.connect(signal);
+    }
+    catch (const std::exception& e)
+    {
+        nodes_.RemoveConnection(input_id);
+        ImGui::InsertNotification({ImGuiToastType::Error, DEFAULT_NOTIFICATION_DURATION_MS, "Cannot connect: %s", e.what()});
+    }
+}
+
+void OpenDAQNodeEditor::OnOutputDropped(const ImGui::ImGuiNodesUid& output_uid, ImVec2 position)
+{
+    add_after_entries_.clear();
+    try
+    {
+        for (const auto& [id, type] : instance_.getAvailableFunctionBlockTypes())
+        {
+            AddAfterEntry entry;
+            entry.id = id.toStdString();
+            entry.name = type.getName().assigned() && type.getName().getLength() > 0 ? type.getName().toStdString() : entry.id;
+            entry.description = type.getDescription().assigned() ? type.getDescription().toStdString() : "";
+            add_after_entries_.push_back(entry);
+        }
+    }
+    catch (const std::exception& e)
+    {
+        ImGui::InsertNotification({ImGuiToastType::Error, DEFAULT_NOTIFICATION_DURATION_MS, "Failed to get available function blocks: %s", e.what()});
+        return;
+    }
+    std::sort(add_after_entries_.begin(), add_after_entries_.end(), [](const AddAfterEntry& a, const AddAfterEntry& b) { return a.name < b.name; });
+
+    add_after_output_ = output_uid;
+    add_after_position_ = position;
+    add_after_just_opened_ = true;
+    nodes_.ShowLooseWire(output_uid, position);
+    ImGui::OpenPopup("AddAfterMenu");
+}
+
+void OpenDAQNodeEditor::AddAfter(const std::string& type_id)
+{
+    try
+    {
+        daq::FunctionBlockPtr block = instance_.addFunctionBlock(type_id);
+        const std::string block_id = block.getGlobalId().toStdString();
+        const auto inputs = block.getInputPorts();
+        nodes_.PlaceByInput(block_id, inputs.getCount() > 0 ? inputs[0].getGlobalId().toStdString() : "", add_after_position_);
+
+        const std::string name = GetNodeTitle(block);
+        if (inputs.getCount() == 0)
+        {
+            ImGui::InsertNotification({ImGuiToastType::Info, DEFAULT_NOTIFICATION_DURATION_MS, "%s has no input, so it is added without a wire", name.c_str()});
+            return;
+        }
+        const auto it = signals_.find(add_after_output_);
+        if (it == signals_.end())
+            return;
+        const daq::SignalPtr signal = castTo<daq::ISignal>(it->second->component_);
+        std::string reason;
+        for (const daq::InputPortPtr& input : inputs)
+        {
+            try
+            {
+                input.connect(signal);
+                return;
+            }
+            catch (const std::exception& e)
+            {
+                if (reason.empty())
+                    reason = e.what();
+            }
+        }
+        ImGui::InsertNotification({ImGuiToastType::Error, DEFAULT_NOTIFICATION_DURATION_MS, "%s is added but not connected: %s", name.c_str(), reason.c_str()});
+    }
+    catch (const std::exception& e)
+    {
+        ImGui::InsertNotification({ImGuiToastType::Error, DEFAULT_NOTIFICATION_DURATION_MS, "Failed to add function block: %s", e.what()});
+    }
+}
+
+void OpenDAQNodeEditor::RenderAddAfterMenu()
+{
+    ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 24.0f, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 8.0f));
+    if (ImGui::BeginPopup("AddAfterMenu", ImGuiWindowFlags_NoMove))
+    {
+        std::string picked;
+        ImGui::TextDisabled("Add a block and connect it");
+        if (ImSearch::BeginSearch())
+        {
+            if (add_after_just_opened_)
+            {
+                ImSearch::SetUserQuery("");
+                ImGui::SetKeyboardFocusHere();
+            }
+            ImSearch::SearchBar("Type to search, Enter adds the first one");
+            bool is_first = true;
+            const bool enter = !add_after_just_opened_ && (ImGui::IsKeyPressed(ImGuiKey_Enter) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
+            const float height = ImGui::GetTextLineHeightWithSpacing();
+            for (const AddAfterEntry& entry : add_after_entries_)
+            {
+                ImSearch::SearchableItem(entry.name.c_str(), [&, height](const char*)
+                {
+                    ImGui::PushID(entry.id.c_str());
+                    if (ImGui::Selectable(entry.name.c_str(), false, 0, ImVec2(0.0f, height)) || (enter && is_first))
+                        picked = entry.id;
+                    is_first = false;
+                    if (!entry.description.empty())
+                        ImGui::SetItemTooltip("%s", entry.description.c_str());
+                    ImGui::PopID();
+                });
+            }
+            ImSearch::EndSearch();
+        }
+        add_after_just_opened_ = false;
+        if (!picked.empty())
+        {
+            AddAfter(picked);
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    else if (!add_after_output_.empty())
+    {
+        add_after_output_.clear();
+        nodes_.ShowLooseWire("", ImVec2());
+    }
+    ImGui::PopStyleVar();
 }
 
 void OpenDAQNodeEditor::OnConnectionRemoved(const ImGui::ImGuiNodesUid& input_id)
@@ -1732,6 +1861,7 @@ void OpenDAQNodeEditor::Render()
             nodes_.SetBypassed(id, panels_.IsBypassed(id));
         nodes_.Update();
         panels_.RenderPopups();
+        RenderAddAfterMenu();
         RenderNestedNodePopup();
     }
     ImGui::End();

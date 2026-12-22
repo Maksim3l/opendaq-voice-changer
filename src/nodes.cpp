@@ -14,6 +14,8 @@ using namespace ImGui;
 #define CLEAR_FLAGS(state, flags)   ((state) &= ~(flags))
 
 // Sizes in theme.h are for a text height of 14 pixels, this follows the font and the interface scale.
+static void DrawSocket(ImDrawList* draw_list, ImVec2 center, float scale, SignalKind kind, bool filled, bool highlighted);
+
 static float Unit()
 {
     return ImGui::GetFontSize() / 14.0f;
@@ -349,6 +351,18 @@ ImGuiNodesNode* ImGuiNodes::UpdateNodesFromCanvas()
 
         if (!hovered_node && !OtherImGuiWindowIsBlockingInteraction() && !mouse_in_minimap && node_rect.Contains(mouse_))
             hovered_node = node;
+
+        // Half of every socket is outside the block and has to work too
+        if (!hovered_node && !OtherImGuiWindowIsBlockingInteraction() && !mouse_in_minimap && !IS_SET(node->state_, ImGuiNodesNodeStateFlag_Collapsed))
+        {
+            const ImVec2 at = (mouse_ - offset) / scale_;
+            for (const ImGuiNodesInput& input : node->inputs_)
+                if (input.area_input_.Contains(at))
+                    hovered_node = node;
+            for (const ImGuiNodesOutput& output : node->outputs_)
+                if (output.area_output_.Contains(at))
+                    hovered_node = node;
+        }
 
         // Also check if mouse is over the add button area (which extends beyond the node)
         if (!hovered_node && !OtherImGuiWindowIsBlockingInteraction() && !mouse_in_minimap && IS_SET(node->state_, ImGuiNodesNodeStateFlag_Visible))
@@ -1076,6 +1090,7 @@ void ImGuiNodes::ProcessInteractions()
             case ImGuiNodesState_HoveringOutput:
             {
                 state_ = ImGuiNodesState_DraggingOutput;
+                is_unplugging_ = false;
                 return;
             }
         }
@@ -1131,6 +1146,7 @@ void ImGuiNodes::ProcessInteractions()
                         callbacks.on_connection_removed(active_input_->uid_);
 
                     state_ = ImGuiNodesState_DraggingOutput;
+                    is_unplugging_ = true;
                     return;
                 }
 
@@ -1440,6 +1456,22 @@ void ImGuiNodes::ProcessInteractions()
                         if (callbacks.on_input_dropped)
                             callbacks.on_input_dropped(active_input_->uid_, std::nullopt);
                     }
+                    else if (active_output_ && hovered_node)
+                    {
+                        // Anywhere on a block is close enough for its first free input.
+                        if (hovered_node != outputs_by_uid_[active_output_->uid_].node)
+                            for (ImGuiNodesInput& input : hovered_node->inputs_)
+                                if (!input.source_node_)
+                                {
+                                    AddConnection(active_output_->uid_, input.uid_);
+                                    if (callbacks.on_connection_created)
+                                        callbacks.on_connection_created(active_output_->uid_, input.uid_);
+                                    break;
+                                }
+                    }
+                    else if (active_output_ && !is_unplugging_ && callbacks.on_output_dropped && !OtherImGuiWindowIsBlockingInteraction() && !minimap_rect_.Contains(mouse_) &&
+                             ImRect(nodes_imgui_window_pos_, nodes_imgui_window_pos_ + nodes_imgui_window_size_).Contains(mouse_))
+                        callbacks.on_output_dropped(active_output_->uid_, (mouse_ - scroll_ - nodes_imgui_window_pos_) / scale_);
                 }
             }
 
@@ -1749,6 +1781,14 @@ void ImGuiNodes::ProcessNodes()
             ImGui::SetTooltip("Delete node");
         else if (state_ == ImGuiNodesState_HoveringAddButton)
             ImGui::SetTooltip("Add nested node");
+    }
+
+    if (auto it = outputs_by_uid_.find(loose_wire_output_); it != outputs_by_uid_.end())
+    {
+        const ImVec2 end = offset + loose_wire_end_ * scale_;
+        const ImGuiNodesOutput* output = it->second.output;
+        RenderWire(end, offset + output->pos_ * scale_, CurrentTheme().signal[(int)output->kind_], 1.0f);
+        DrawSocket(draw_list, end, scale_, output->kind_, true, true);
     }
 
     if (active_dragging_connection_.x != active_dragging_connection_.z && active_dragging_connection_.y != active_dragging_connection_.w)
@@ -2703,6 +2743,17 @@ void ImGuiNodes::FitView()
     scroll_.y = ImMin(margin.y * 1.5f, (nodes_imgui_window_size_.y - all.GetHeight() * scale_) * 0.5f) - all.Min.y * scale_;
 }
 
+void ImGuiNodes::PlaceByInput(const ImGuiNodesUid& node_uid, const ImGuiNodesUid& input_uid, ImVec2 position)
+{
+    placements_.push_back({node_uid, input_uid, position});
+}
+
+void ImGuiNodes::ShowLooseWire(const ImGuiNodesUid& output_uid, ImVec2 position)
+{
+    loose_wire_output_ = output_uid;
+    loose_wire_end_ = position;
+}
+
 ImVec2 ImGuiNodes::PanelPosition(const ImGuiNodesNode* node) const
 {
     const ImVec2 canvas = (mouse_ - nodes_imgui_window_pos_ - scroll_) / scale_;
@@ -3077,6 +3128,20 @@ void ImGuiNodes::EndBatchAdd()
         ImGuiNodesNode* node = nodes_[i];
         if (!node->is_embedded_ && !node->embedded_children_.empty())
             RebuildEmbeddedGeometry(node);
+    }
+
+    for (auto it = placements_.begin(); it != placements_.end();)
+    {
+        const auto node = nodes_by_uid_.find(it->node);
+        if (node == nodes_by_uid_.end())
+        {
+            ++it;
+            continue;
+        }
+        const auto input = inputs_by_uid_.find(it->input);
+        const ImVec2 from = input != inputs_by_uid_.end() ? input->second->pos_ : node->second->area_node_.Min;
+        node->second->TranslateNode(it->position - from);
+        it = placements_.erase(it);
     }
 
     fprintf(stderr, "[Layout] EndBatchAdd complete. Final positions:\n");
