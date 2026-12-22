@@ -21,10 +21,24 @@ public:
 
 private:
     void ListFiles();
+    // Records what the microphone hears and makes a voice of it that the AI Voice block speaks with
+    void RenderRecorder(const daq::InstancePtr& instance, ImGui::ImGuiNodes& nodes);
+    void StartClip(const daq::InstancePtr& instance);
+    void ReadClip();
+    void SaveClip(const std::string& name) const;
 
     std::vector<std::filesystem::path> files_;
     double listed_at_ = -10.0;
     std::string current_;
     int fit_in_ = 0; // frames until the new blocks are on the canvas
     char name_[64] = {};
+
+    enum class Clip { None, Recording, Done };
+    Clip clip_ = Clip::None;
+    daq::StreamReaderPtr clip_reader_;
+    std::vector<float> clip_samples_;
+    unsigned clip_rate_ = 0;
+    float clip_level_ = 0.0f;
+    std::string clip_advice_; // what to do better, empty when the clip is good
+    bool clip_is_usable_ = false;
 };

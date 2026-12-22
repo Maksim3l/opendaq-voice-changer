@@ -4,6 +4,8 @@
 #include "ImGuiNotify.hpp"
 #include <SDL.h>
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <fstream>
 #include <map>
 #include <optional>
@@ -50,6 +52,29 @@ Graph Sort(const daq::InstancePtr& instance)
 std::string Id(const daq::ComponentPtr& component)
 {
     return component.getGlobalId().toStdString();
+}
+
+// The source that is used, or the first one
+daq::FunctionBlockPtr UsedSource(const Graph& graph)
+{
+    for (const auto* blocks : {&graph.effects, &graph.outputs})
+        for (const auto& block : *blocks)
+            for (const daq::InputPortPtr& input : block.getInputPorts())
+                if (const daq::SignalPtr signal = input.getSignal(); signal.assigned())
+                    for (const auto& source : graph.sources)
+                        for (const daq::SignalPtr& own : source.getSignals())
+                            if (Id(own) == Id(signal))
+                                return source;
+    return graph.sources.empty() ? nullptr : graph.sources[0];
+}
+
+// What is left of a name that can be used for a file
+std::string FileName(std::string name)
+{
+    name.erase(std::remove_if(name.begin(), name.end(), [](unsigned char c) { return c < 32 || strchr("<>:\"/\\|?*", c); }), name.end());
+    while (!name.empty() && (name.back() == ' ' || name.back() == '.'))
+        name.pop_back();
+    return name;
 }
 
 // Where a signal comes from: the block's place in the list and the signal's place in the block
@@ -311,6 +336,201 @@ void VoiceBar::Load(const daq::InstancePtr& instance, ImGui::ImGuiNodes& nodes, 
         throw std::runtime_error("one setting was left as it is, " + problem);
 }
 
+static constexpr float CLIP_SECONDS = 12.0f;
+static constexpr float SHORTEST_CLIP_SECONDS = 4.0f;
+
+void VoiceBar::StartClip(const daq::InstancePtr& instance)
+{
+    const daq::FunctionBlockPtr source = UsedSource(Sort(instance));
+    if (!source.assigned() || source.getSignals().getCount() == 0)
+        throw std::runtime_error("add a Mic Input block first");
+    const daq::SignalPtr signal = source.getSignals()[0];
+    const daq::SignalPtr time = signal.getDomainSignal();
+    if (!signal.getDescriptor().assigned() || !time.assigned() || !time.getDescriptor().assigned())
+        throw std::runtime_error("no sound comes from " + source.getName().toStdString());
+    const auto resolution = time.getDescriptor().getTickResolution();
+    const double delta = time.getDescriptor().getRule().getParameters().get("delta");
+    clip_rate_ = (unsigned)std::lround((double)resolution.getDenominator() / ((double)resolution.getNumerator() * delta));
+    clip_reader_ = daq::StreamReaderBuilder().setSignal(signal).setValueReadType(daq::SampleType::Float32)
+                       .setDomainReadType(daq::SampleType::Int64).setSkipEvents(true).build();
+    clip_samples_.clear();
+    clip_level_ = 0.0f;
+    clip_ = Clip::Recording;
+}
+
+void VoiceBar::ReadClip()
+{
+    std::vector<float> block(clip_rate_ / 5);
+    const size_t wanted = (size_t)(CLIP_SECONDS * clip_rate_);
+    float peak = 0.0f;
+    for (daq::SizeT count = block.size(); clip_samples_.size() < wanted; count = block.size())
+    {
+        clip_reader_.read(block.data(), &count);
+        if (count == 0)
+            break;
+        for (size_t i = 0; i < count; ++i)
+            peak = std::max(peak, std::fabs(block[i]));
+        clip_samples_.insert(clip_samples_.end(), block.begin(), block.begin() + count);
+    }
+    clip_level_ = std::max(peak, clip_level_ * 0.9f);
+    if (clip_samples_.size() < wanted)
+        return;
+
+    clip_samples_.resize(wanted);
+    clip_reader_ = nullptr;
+    clip_ = Clip::Done;
+
+    // Speech counts in pieces of 50 ms that are not much quieter than the loudest ones
+    const size_t piece = clip_rate_ / 20;
+    std::vector<float> levels;
+    size_t clipped = 0;
+    peak = 0.0f;
+    for (size_t at = 0; at + piece <= clip_samples_.size(); at += piece)
+    {
+        double sum = 0.0;
+        for (size_t i = at; i < at + piece; ++i)
+        {
+            const float size = std::fabs(clip_samples_[i]);
+            peak = std::max(peak, size);
+            clipped += size > 0.99f;
+            sum += size * size;
+        }
+        levels.push_back((float)std::sqrt(sum / piece));
+    }
+    std::sort(levels.begin(), levels.end());
+    const float loud = levels[levels.size() * 9 / 10], quiet = levels[levels.size() / 20];
+    const auto spoken = std::count_if(levels.begin(), levels.end(), [&](float level) { return level > 0.1f * loud; });
+    clip_is_usable_ = peak > 0.003f;
+    clip_advice_ = !clip_is_usable_                             ? "Nothing was heard. Is this the right microphone?"
+                   : loud < 0.01f                               ? "Very quiet. Come closer to the microphone."
+                   : clipped > clip_samples_.size() / 2000      ? "Too loud, it crackles. Move back a little."
+                   : spoken < SHORTEST_CLIP_SECONDS * 20        ? "Mostly pauses. Keep talking the whole time."
+                   : quiet > 0.2f * loud                        ? "Noise behind the voice, or no pause at all. A quiet room works better."
+                                                                : "";
+}
+
+void VoiceBar::SaveClip(const std::string& name) const
+{
+    std::error_code error;
+    fs::create_directories(Folder(), error);
+    std::ofstream wav(Folder() / fs::u8path(name + ".wav"), std::ios::binary | std::ios::trunc);
+    const auto put = [&](auto value) { wav.write((const char*)&value, sizeof(value)); };
+    const uint32_t size = (uint32_t)clip_samples_.size() * 2;
+    wav << "RIFF";
+    put(36 + size);
+    wav << "WAVEfmt ";
+    put((uint32_t)16);
+    put((uint16_t)1);
+    put((uint16_t)1);
+    put((uint32_t)clip_rate_);
+    put((uint32_t)clip_rate_ * 2);
+    put((uint16_t)2);
+    put((uint16_t)16);
+    wav << "data";
+    put(size);
+    for (const float sample : clip_samples_)
+        put((int16_t)std::lround(std::clamp(sample, -1.0f, 1.0f) * 32767.0f));
+    wav.close();
+
+    std::ofstream voice(Folder() / fs::u8path(name + ".voice"), std::ios::trunc);
+    voice << "block VoiceNoiseGate 276 0\n  set Threshold=-55\n"
+          << "block VoiceAiVoice 552 0\n  set Model=1\n  set VoiceFile=app:voices/" << name << ".wav\n"
+          << "wire -1 0 0 0\nwire 0 0 1 0\nwire 1 0 -1 0\noutput 828 0\n";
+    voice.close();
+    if (!wav || !voice)
+        throw std::runtime_error("the file cannot be written");
+}
+
+void VoiceBar::RenderRecorder(const daq::InstancePtr& instance, ImGui::ImGuiNodes& nodes)
+{
+    if (!ImGui::BeginPopup("RecordClip"))
+    {
+        clip_reader_ = nullptr; // closed while recording
+        clip_ = Clip::None;
+        return;
+    }
+    const float u = ImGui::GetFontSize() / 14.0f, width = 380.0f * u;
+    const auto report = [](const std::exception& e) { ImGui::InsertNotification({ImGuiToastType::Error, MESSAGE_MS, "Not recorded: %s", e.what()}); };
+    try
+    {
+        if (clip_ == Clip::Recording)
+            ReadClip();
+
+        ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+        if (clip_ == Clip::None)
+        {
+            ImGui::TextUnformatted("The AI will speak with the voice you record.");
+            ImGui::TextDisabled("One person in a quiet room, in the mood you want. Only your own voice, or of someone who agrees.");
+        }
+        else if (clip_ == Clip::Recording)
+        {
+            ImGui::TextUnformatted("Talk until the bar is full, about anything, or read this:");
+            ImGui::TextWrapped("\"Good evening everybody! You will not believe what happened to me today. I walked into the shop, and there it was, "
+                               "the last one, right in front of me. So of course I took it, and now I am the happiest person in town.\"");
+        }
+        else if (clip_advice_.empty())
+            ImGui::TextUnformatted("Sounds good.");
+        else
+            ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(CurrentTheme().warning), "%s", clip_advice_.c_str());
+        ImGui::PopTextWrapPos();
+
+        if (clip_ == Clip::Recording)
+        {
+            const float done = clip_samples_.size() / (CLIP_SECONDS * clip_rate_);
+            char left[32];
+            snprintf(left, sizeof(left), "%.0f s left", std::ceil(CLIP_SECONDS * (1.0f - done)));
+            ImGui::ProgressBar(done, ImVec2(width, 0.0f), left);
+            ImGui::ProgressBar(clip_level_, ImVec2(width, 5.0f * u), "");
+            if (ImGui::Button("Cancel"))
+            {
+                clip_reader_ = nullptr;
+                clip_ = Clip::None;
+            }
+        }
+        else
+        {
+            if (ImGui::IsWindowAppearing())
+                ImGui::SetKeyboardFocusHere();
+            ImGui::SetNextItemWidth(width);
+            const bool is_entered = ImGui::InputTextWithHint("##clipname", "Name of the voice", name_, sizeof(name_), ImGuiInputTextFlags_EnterReturnsTrue);
+            const std::string name = FileName(name_);
+            std::error_code error;
+            const bool is_taken = !name.empty() && (fs::exists(Folder() / fs::u8path(name + ".voice"), error) || fs::exists(Folder() / fs::u8path(name + ".wav"), error));
+            const bool can_save = !name.empty() && !is_taken;
+            if (clip_ == Clip::Done && clip_is_usable_)
+            {
+                ImGui::BeginDisabled(!can_save);
+                if (ImGui::Button("Save and use") || (is_entered && can_save))
+                {
+                    SaveClip(name);
+                    current_ = name;
+                    listed_at_ = -10.0;
+                    clip_ = Clip::None;
+                    ImGui::CloseCurrentPopup();
+                    Load(instance, nodes, Folder() / fs::u8path(name + ".voice"));
+                    fit_in_ = 3;
+                }
+                ImGui::EndDisabled();
+                ImGui::SameLine();
+            }
+            if (ImGui::Button(clip_ == Clip::Done ? "Record again" : "Record 12 seconds"))
+                StartClip(instance);
+            if (is_taken)
+            {
+                ImGui::SameLine();
+                ImGui::TextDisabled("This name is taken");
+            }
+        }
+    }
+    catch (const std::exception& e)
+    {
+        clip_reader_ = nullptr;
+        clip_ = Clip::None;
+        report(e);
+    }
+    ImGui::EndPopup();
+}
+
 void VoiceBar::ListFiles()
 {
     if (ImGui::GetTime() - listed_at_ < 2.0)
@@ -412,10 +632,7 @@ void VoiceBar::Render(const daq::InstancePtr& instance, ImGui::ImGuiNodes& nodes
                 ImGui::SetKeyboardFocusHere();
             ImGui::SetNextItemWidth(220.0f * u);
             const bool is_entered = ImGui::InputTextWithHint("##name", "Name of the voice", name_, sizeof(name_), ImGuiInputTextFlags_EnterReturnsTrue);
-            std::string name = name_;
-            name.erase(std::remove_if(name.begin(), name.end(), [](unsigned char c) { return c < 32 || strchr("<>:\"/\\|?*", c); }), name.end());
-            while (!name.empty() && (name.back() == ' ' || name.back() == '.'))
-                name.pop_back();
+            const std::string name = FileName(name_);
             const fs::path file = Folder() / fs::u8path(name + ".voice");
             std::error_code error;
             const bool is_taken = !name.empty() && fs::exists(file, error);
@@ -435,6 +652,16 @@ void VoiceBar::Render(const daq::InstancePtr& instance, ImGui::ImGuiNodes& nodes
             ImGui::EndDisabled();
             ImGui::EndPopup();
         }
+
+        const std::string record = std::string(ICON_FA_MICROPHONE) + "  New AI voice";
+        next(record);
+        if (ImGui::Button(record.c_str()))
+        {
+            name_[0] = '\0';
+            clip_ = Clip::None;
+            ImGui::OpenPopup("RecordClip");
+        }
+        RenderRecorder(instance, nodes);
     }
     ImGui::EndChild();
     ImGui::PopStyleVar(4);
