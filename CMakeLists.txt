@@ -45,7 +45,12 @@ set(BOOST_LOCALE_ENABLE_ICU OFF CACHE BOOL "")
 FetchContent_MakeAvailable(openDAQ)
 
 # voice changer function blocks
-add_subdirectory(modules/voice_fb_module)
+FetchContent_Declare(
+  voice_fb_module
+  GIT_REPOSITORY https://github.com/Maksim3l/opendaq-voice-module.git
+  GIT_TAG 4f39f1cb2250aff766dd6ee0ab71197857d9e267
+)
+FetchContent_MakeAvailable(voice_fb_module)
 
 # IconFontCppHeaders - fontawesome icons
 FetchContent_Declare(
