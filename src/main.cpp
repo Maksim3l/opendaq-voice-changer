@@ -57,6 +57,7 @@ int main(int argc, char** argv)
     std::string connection_string;
     bool light_mode = false;
     PictureRun picture;
+    std::string sound_file;
     for (int i = 1; i < argc; i++)
     {
         std::string arg = argv[i];
@@ -75,6 +76,10 @@ int main(int argc, char** argv)
         else if (arg == "--light-mode")
         {
             light_mode = true;
+        }
+        else if (arg == "--file" && i + 1 < argc)
+        {
+            sound_file = argv[++i];
         }
         else if (arg == "--picture" && i + 1 < argc)
         {
@@ -95,6 +100,7 @@ int main(int argc, char** argv)
             printf("  --connection-string, -c <string>   Connect directly to a device (usually daq.nd://<ip>).\n");
             printf("                                     \"demo\" and \"voice\" open an example graph instead.\n");
             printf("  --light-mode                       Use light theme instead of dark theme.\n");
+            printf("  --file <recording>                 Play this sound file in place of the microphone.\n");
             printf("  --picture <file.bmp>               Save a picture of the app after a few seconds, without showing a window, and exit.\n");
             printf("  --picture-input <steps>            Mouse for that picture: \"seconds,x,y,button;...\", button is 1 while held.\n");
             printf("  --picture-type <text>              Text typed after the mouse steps, followed by Enter.\n");
@@ -144,6 +150,9 @@ int main(int argc, char** argv)
     {
         opendaq_editor.instance_.addDevice(connection_string);
     }
+
+    if (!sound_file.empty())
+        opendaq_editor.OnFileDropped(sound_file, std::nullopt);
 
     const char* glsl_version = "#version 150";
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, 0);
@@ -247,6 +256,14 @@ int main(int argc, char** argv)
             ImGui_ImplSDL2_ProcessEvent(&event);
             if (event.type == SDL_QUIT)
                 done = true;
+            if (event.type == SDL_DROPFILE)
+            {
+                int mouse_x, mouse_y, window_x, window_y;
+                SDL_GetGlobalMouseState(&mouse_x, &mouse_y);
+                SDL_GetWindowPosition(window, &window_x, &window_y);
+                opendaq_editor.OnFileDropped(event.drop.file, ImVec2((float)(mouse_x - window_x), (float)(mouse_y - window_y)));
+                SDL_free(event.drop.file);
+            }
             if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE && event.window.windowID == SDL_GetWindowID(window))
                 done = true;
 #ifndef NDEBUG

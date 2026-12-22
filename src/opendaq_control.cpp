@@ -704,6 +704,51 @@ void OpenDAQNodeEditor::OnConnectionCreated(const ImGui::ImGuiNodesUid& output_i
     }
 }
 
+void OpenDAQNodeEditor::OnFileDropped(const std::string& path, std::optional<ImVec2> screen_position)
+{
+    const auto is_type = [](const daq::FunctionBlockPtr& block, const char* id) { return block.getFunctionBlockType().getId() == id; };
+    try
+    {
+        daq::FunctionBlockPtr mic;
+        for (const daq::FunctionBlockPtr& block : instance_.getFunctionBlocks())
+        {
+            if (is_type(block, "VoiceFileInput"))
+            {
+                block.setPropertyValue("File", path);
+                return;
+            }
+            if (!mic.assigned() && is_type(block, "VoiceMicInput"))
+                mic = block;
+        }
+
+        const daq::FunctionBlockPtr file = instance_.addFunctionBlock("VoiceFileInput");
+        file.setPropertyValue("File", path);
+        if (screen_position)
+            nodes_.PlaceByInput(file.getGlobalId().toStdString(), "", nodes_.ScreenToCanvas(*screen_position));
+        if (!mic.assigned())
+            return;
+
+        // What listened to the microphone now listens to the recording
+        const daq::SignalPtr heard = mic.getSignals()[0], recording = file.getSignals()[0];
+        bool is_replaced = false;
+        for (const daq::ConnectionPtr& connection : heard.getConnections())
+        {
+            const daq::InputPortPtr port = connection.getInputPort();
+            if (port.getGlobalId().toStdString().find("/FB/") == std::string::npos)
+                continue; // the scopes on the nodes
+            port.disconnect();
+            port.connect(recording);
+            is_replaced = true;
+        }
+        if (is_replaced)
+            ImGui::InsertNotification({ImGuiToastType::Info, DEFAULT_NOTIFICATION_DURATION_MS, "The recording plays in place of the microphone"});
+    }
+    catch (const std::exception& e)
+    {
+        ImGui::InsertNotification({ImGuiToastType::Error, DEFAULT_NOTIFICATION_DURATION_MS, "Cannot play the file: %s", e.what()});
+    }
+}
+
 void OpenDAQNodeEditor::OnOutputDropped(const ImGui::ImGuiNodesUid& output_uid, ImVec2 position)
 {
     add_after_entries_.clear();

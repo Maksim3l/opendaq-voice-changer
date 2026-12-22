@@ -2741,6 +2741,12 @@ void ImGuiNodes::FitView()
     // Centred from side to side, near the top, because the legend and the map are at the bottom
     scroll_.x = (nodes_imgui_window_size_.x - all.GetWidth() * scale_) * 0.5f - all.Min.x * scale_;
     scroll_.y = ImMin(margin.y * 1.5f, (nodes_imgui_window_size_.y - all.GetHeight() * scale_) * 0.5f) - all.Min.y * scale_;
+
+    // Fold the legend away when it would cover a block
+    const ImRect legend(ImVec2(0.0f, nodes_imgui_window_size_.y - 212.0f * Unit()), ImVec2(436.0f * Unit(), nodes_imgui_window_size_.y));
+    for (const ImGuiNodesNode* node : nodes_)
+        if (legend.Overlaps(ImRect(node->area_node_.Min * scale_ + scroll_, node->area_node_.Max * scale_ + scroll_)))
+            show_legend_ = false;
 }
 
 void ImGuiNodes::PlaceByInput(const ImGuiNodesUid& node_uid, const ImGuiNodesUid& input_uid, ImVec2 position)

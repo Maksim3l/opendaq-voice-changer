@@ -1,4 +1,5 @@
 #include "node_panel.h"
+#include "file_dialog.h"
 #include "utils.h"
 #include <algorithm>
 #include <cctype>
@@ -533,6 +534,12 @@ void NodePanels::Release(const std::string& uid, ImVec2 pos, float width)
     const bool typed = row.type == Row::Type::Value || (row.type == Row::Type::Slider && ImGui::GetIO().KeyCtrl);
     if (row.type != Row::Type::Choice && !typed)
         return;
+    if (row.property == "File" && row.core_type == daq::ctString && HasFileDialog())
+    {
+        if (const std::string path = AskForSoundFile(); !path.empty())
+            WriteObject(it->second, it->second.rows[target.row], daq::String(path));
+        return;
+    }
     popup_uid_ = uid;
     popup_row_ = target.row;
     open_popup_ = true;
@@ -783,7 +790,9 @@ void NodePanels::Draw(const std::string& uid, ImDrawList* draw_list, ImRect node
 
         const float arrow = row.type == Row::Type::Choice && !row.read_only ? 18.0f * scale : 0.0f;
         const float room = box.GetWidth() - label_width - 24.0f * scale - arrow;
-        const std::string value = Shortened(row.text.empty() ? "(empty)" : row.text, text_size, room);
+        const bool is_file = row.property == "File" && row.core_type == daq::ctString;
+        const std::string shown = is_file ? row.text.substr(row.text.find_last_of("/\\") + 1) : row.text;
+        const std::string value = Shortened(shown.empty() ? (is_file ? "Choose..." : "(empty)") : shown, text_size, room);
         const float value_width = TextSize(value, text_size).x;
         draw_list->AddText(font, text_size, ImVec2(box.Max.x - 8.0f * scale - arrow - value_width, text_y), WithAlpha(row.read_only ? theme.text_dim : theme.text, alpha), value.c_str());
         if (arrow > 0.0f)

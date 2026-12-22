@@ -224,6 +224,7 @@ public:
     void SetBypassed(const ImGuiNodesUid& uid, bool bypassed);
     void SetOutputKind(const ImGuiNodesUid& output_uid, SignalKind kind);
     void FitView();
+    ImVec2 ScreenToCanvas(ImVec2 position) const { return (position - nodes_imgui_window_pos_ - scroll_) / scale_; }
     // Puts the node so that this input sits at the position, as soon as the node exists
     void PlaceByInput(const ImGuiNodesUid& node_uid, const ImGuiNodesUid& input_uid, ImVec2 position);
     // Keeps a loose wire on screen while a menu asks what to connect it to. An empty uid removes it.

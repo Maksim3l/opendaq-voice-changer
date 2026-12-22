@@ -34,6 +34,8 @@ public:
     void OnSignalActiveToggle(const ImGui::ImGuiNodesUid& uid);
     void OnInputDropped(const ImGui::ImGuiNodesUid& input_uid, std::optional<ImVec2> position);
     void OnEmptySpaceClick(ImVec2 position);
+    // Plays the file in the File Input block. Adds one in place of the microphone when there is none.
+    void OnFileDropped(const std::string& path, std::optional<ImVec2> screen_position);
     void OnOutputDropped(const ImGui::ImGuiNodesUid& output_uid, ImVec2 position);
     void RenderAddAfterMenu();
     void AddAfter(const std::string& type_id);
