@@ -16,6 +16,9 @@ using namespace ImGui;
 // Sizes in theme.h are for a text height of 14 pixels, this follows the font and the interface scale.
 static void DrawSocket(ImDrawList* draw_list, ImVec2 center, float scale, SignalKind kind, bool filled, bool highlighted);
 
+// Radius of the warning or error mark on the bottom right corner of a node, at 100 % zoom
+static constexpr float StatusMark = 8.0f;
+
 static float Unit()
 {
     return ImGui::GetFontSize() / 14.0f;
@@ -1748,8 +1751,23 @@ void ImGuiNodes::ProcessNodes()
         }
     }
 
+    // The mark sticks out of its node, so it is looked for on its own
+    bool is_over_mark = false;
+    if (!OtherImGuiWindowIsBlockingInteraction() && state_ <= ImGuiNodesState_HoveringOutputActiveButton)
+        for (int node_idx = nodes_.size() - 1; node_idx >= 0 && !is_over_mark; --node_idx)
+        {
+            const ImGuiNodesNode* node = nodes_[node_idx];
+            const std::string& message = !node->error_message_.empty() ? node->error_message_ : node->warning_message_;
+            if (message.empty() || !IS_SET(node->state_, ImGuiNodesNodeStateFlag_Visible) || !HAS_ANY_FLAG(node->state_, ImGuiNodesNodeStateFlag_Warning | ImGuiNodesNodeStateFlag_Error))
+                continue;
+            const float reach = (StatusMark + 2.0f) * scale_ * Unit();
+            is_over_mark = ImLengthSqr(mouse_ - (node->area_node_.Max * scale_ + offset)) <= reach * reach;
+            if (is_over_mark)
+                ImGui::SetTooltip("%s", message.c_str());
+        }
+
     // Display tooltip for warning/error nodes when hovering over header area
-    if (state_ == ImGuiNodesState_HoveringNode && active_node_ && !OtherImGuiWindowIsBlockingInteraction())
+    if (!is_over_mark && state_ == ImGuiNodesState_HoveringNode && active_node_ && !OtherImGuiWindowIsBlockingInteraction())
     {
         bool show_tooltip = false;
         std::string tooltip_message;
@@ -2107,7 +2125,7 @@ void ImGuiNodesNode::Render(ImDrawList* draw_list, ImVec2 offset, float scale, I
         draw_list->AddRectFilled(ImVec2(header.Min.x, header.Max.y), ImVec2(header.Max.x, header.Max.y + NodeSize::Stripe * s), theme.stripe[style_.stripe % IM_ARRAYSIZE(theme.stripe)]);
     draw_list->AddRect(node_rect.Min, node_rect.Max, theme.node_border, rounding, 0, 1.5f * s);
 
-    // Status is an outline and an icon, so it does not hide what kind of node this is.
+    // Status is an outline and a mark on the corner, so it does not hide what kind of node this is.
     if (HAS_ANY_FLAG(state_, ImGuiNodesNodeStateFlag_MarkedForSelection | ImGuiNodesNodeStateFlag_Selected))
         draw_list->AddRect(node_rect.Min - ImVec2(3.0f, 3.0f) * s, node_rect.Max + ImVec2(3.0f, 3.0f) * s, theme.selection, rounding + 2.0f * s, 0, 2.0f * s);
     else if (warning || error)
@@ -2115,9 +2133,6 @@ void ImGuiNodesNode::Render(ImDrawList* draw_list, ImVec2 offset, float scale, I
 
     DrawTextCenteredScaled(draw_list, header.Min + ImVec2(20.0f, NodeSize::Header * 0.5f) * s, scale, theme.header_text, CategoryIcon(style_.category));
     DrawTextScaled(draw_list, (area_name_.Min * scale) + offset, scale, theme.header_text, style_.title.c_str());
-    if (warning || error)
-        DrawTextCenteredScaled(draw_list, ImVec2(header.Max.x - 46.0f * s, header.GetCenter().y), scale, error ? IM_COL32(255, 205, 200, 255) : IM_COL32(255, 210, 122, 255),
-                               error ? ICON_FA_CIRCLE_EXCLAMATION : ICON_FA_TRIANGLE_EXCLAMATION);
 
     if (!collapsed)
     {
@@ -2125,6 +2140,15 @@ void ImGuiNodesNode::Render(ImDrawList* draw_list, ImVec2 offset, float scale, I
             input.Render(draw_list, offset, scale, state);
         for (const ImGuiNodesOutput& output : outputs_)
             output.Render(draw_list, offset, scale, state);
+    }
+
+    if (warning || error)
+    {
+        draw_list->AddCircleFilled(node_rect.Max, StatusMark * s, error ? theme.error : theme.warning);
+        // Drawn, as the letter is too thin at this size
+        const ImU32 color = error ? IM_COL32_WHITE : IM_COL32(40, 28, 0, 255);
+        draw_list->AddRectFilled(node_rect.Max + ImVec2(-1.4f, -5.0f) * s, node_rect.Max + ImVec2(1.4f, 1.2f) * s, color, 1.4f * s);
+        draw_list->AddCircleFilled(node_rect.Max + ImVec2(0.0f, 3.7f) * s, 1.5f * s, color);
     }
 
     if (IS_SET(state_, ImGuiNodesNodeStateFlag_Hovered))
