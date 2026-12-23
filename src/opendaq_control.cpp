@@ -1990,6 +1990,13 @@ void OpenDAQNodeEditor::Render()
                 case static_cast<int>(daq::CoreEventId::ComponentUpdateEnd):
                 {
                     RebuildStructure();
+                    // An error from before the block was in the graph has sent no event of its own
+                    if (const auto params = args.getParameters(); params.assigned() && params.hasKey("Component"))
+                    {
+                        const std::string added_id = daq::ComponentPtr(params.get("Component")).getGlobalId().toStdString();
+                        if (const auto it = folders_.find(added_id); it != folders_.end() && !it->second->error_message_.empty())
+                            new_problems_.emplace(added_id, std::chrono::steady_clock::now());
+                    }
                     break;
                 }
             }

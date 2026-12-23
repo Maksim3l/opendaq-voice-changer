@@ -48,7 +48,7 @@ FetchContent_MakeAvailable(openDAQ)
 FetchContent_Declare(
   voice_fb_module
   GIT_REPOSITORY https://github.com/Maksim3l/opendaq-voice-module.git
-  GIT_TAG 32ec98f3bc8f17c7ce2f3567717b4e8c6d5abfc4
+  GIT_TAG b3d66d1f238cae3cf75c4ef049b0b928c5d38cf4
 )
 FetchContent_MakeAvailable(voice_fb_module)
 
