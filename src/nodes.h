@@ -116,6 +116,7 @@ struct ImGuiNodesStyle
     NodeCategory category = NodeCategory::Effect;
     int stripe = 0;             // which parent device
     float panel_height = 0.0f;  // at 100 % zoom
+    ImVec2 reach;               // what is drawn to the right of the node, at 100 % zoom
 };
 
 struct ImGuiNodesInput

@@ -5,6 +5,7 @@
 #include "voices.h"
 #include "block_list.h"
 #include "modules_window.h"
+#include "renderer_plots.h"
 #include "properties_window.h"
 #include "component_cache.h"
 #include "signals_window.h"
@@ -107,6 +108,7 @@ public:
 
     ImGui::ImGuiNodes nodes_;
     NodePanels panels_;
+    RendererPlots renderer_plots_;
     VoiceBar voice_bar_;
     BlockList block_list_;
     ModulesWindow modules_window_;

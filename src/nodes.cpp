@@ -345,9 +345,12 @@ ImGuiNodesNode* ImGuiNodes::UpdateNodesFromCanvas()
         node_rect.Max *= scale_;
         node_rect.Translate(offset);
 
+        ImRect drawn = node_rect;
+        if (node->style_.reach.x > 0.0f)
+            drawn.Add(ImVec2(node_rect.Max.x, node_rect.Min.y) + node->style_.reach * scale_ * Unit());
         node_rect.ClipWith(canvas);
 
-        if (canvas.Overlaps(node_rect))
+        if (canvas.Overlaps(drawn))
         {
             SET_FLAG(node->state_, ImGuiNodesNodeStateFlag_Visible);
             CLEAR_FLAG(node->state_, ImGuiNodesNodeStateFlag_Hovered);

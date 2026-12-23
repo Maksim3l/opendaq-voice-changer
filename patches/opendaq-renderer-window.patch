@@ -1,5 +1,33 @@
+diff --git a/examples/modules/ref_fb_module/modules/ref_fb_module/include/ref_fb_module/renderer_fb_impl.h b/examples/modules/ref_fb_module/modules/ref_fb_module/include/ref_fb_module/renderer_fb_impl.h
+index 76173171..9629e934 100644
+--- a/examples/modules/ref_fb_module/modules/ref_fb_module/include/ref_fb_module/renderer_fb_impl.h
++++ b/examples/modules/ref_fb_module/modules/ref_fb_module/include/ref_fb_module/renderer_fb_impl.h
+@@ -29,6 +29,7 @@
+ #endif
+ 
+ #include "SFML/Window.hpp"
++#include <atomic>
+ #include "SFML/Graphics.hpp"
+ 
+ #if defined(_MSC_VER)
+@@ -143,6 +144,7 @@ private:
+     std::thread renderThread;
+     std::condition_variable cv;
+     bool rendererStopRequested;
++    std::atomic<bool> windowRequested{false};
+     bool resolutionChangedFlag;
+     float lineThickness;
+     double duration;
+@@ -268,6 +270,7 @@ private:
+     bool renderFrame();
+     void createRendererWindow();
+     void startRendererWindow();
++    void skipPackets();
+     void initializeRenderer();
+ };
+ 
 diff --git a/examples/modules/ref_fb_module/modules/ref_fb_module/src/renderer_fb_impl.cpp b/examples/modules/ref_fb_module/modules/ref_fb_module/src/renderer_fb_impl.cpp
-index 4663a64a..6690d445 100644
+index 4663a64a..74cafecc 100644
 --- a/examples/modules/ref_fb_module/modules/ref_fb_module/src/renderer_fb_impl.cpp
 +++ b/examples/modules/ref_fb_module/modules/ref_fb_module/src/renderer_fb_impl.cpp
 @@ -46,7 +46,9 @@ RendererFbImpl::RendererFbImpl(const ModuleInfoPtr& moduleInfo,
@@ -7,9 +35,98 @@ index 4663a64a..6690d445 100644
      initProperties();
      updateInputPorts();
 -    initializeRenderer();
-+    // No window for a block made only to look at it
++    // Nothing runs for a block made only to look at it
 +    if (parent.assigned())
 +        initializeRenderer();
  }
  
  void RendererFbImpl::rendererStopRequesteding()
+@@ -743,6 +745,13 @@ void RendererFbImpl::createRendererWindow()
+ 
+ void RendererFbImpl::startRendererWindow()
+ {
++    // The thread opens the window when it is asked to
++    if (!rendererUsesMainLoop && renderThread.joinable())
++    {
++        windowRequested = true;
++        return;
++    }
++
+     if (window)
+         return;
+ 
+@@ -797,7 +806,7 @@ void RendererFbImpl::startRendererWindow()
+         // to that thread's message queue, ensuring pollEvent() receives sf::Event::Closed.
+         renderThread = std::thread([this]
+         {
+-            createRendererWindow();
++            waitTime = std::chrono::steady_clock::now() + defaultWaitTime;
+             renderLoop();
+         });
+     }
+@@ -818,6 +827,11 @@ bool RendererFbImpl::renderFrame()
+             (void)window->setActive(true);
+             renderFont.reset();
+             window.reset();
++            for (auto& sigCtx : signalContexts)
++            {
++                sigCtx.dataPackets.clear();
++                sigCtx.dataPacketsInFreezeMode.clear();
++            }
+             return false;
+         }
+     }
+@@ -847,16 +861,21 @@ void RendererFbImpl::renderLoop()
+     daqNameThread("Renderer");
+ 
+     auto lock = getUniqueLock();
+-    while (!rendererStopRequested && window)
++    while (!rendererStopRequested)
+     {
+         cv.wait_until(lock, waitTime);
+-        if (rendererStopRequested || !window)
++        if (rendererStopRequested)
+             continue;
+ 
+         waitTime += defaultWaitTime;
+ 
+-        if (!renderFrame())
+-            return;
++        if (windowRequested.exchange(false) && !window)
++            createRendererWindow();
++
++        if (window)
++            renderFrame();
++        else
++            skipPackets();
+     }
+ 
+     // Clean up GL resources on the render thread while the GL context is still active.
+@@ -887,6 +906,27 @@ void RendererFbImpl::resize(sf::RenderWindow& window)
+     window.setView(sf::View(viewRect));
+ }
+ 
++// Without a window the samples are thrown away, only the descriptors are kept up to date
++void RendererFbImpl::skipPackets()
++{
++    for (auto& sigCtx : signalContexts)
++    {
++        const auto conn = sigCtx.inputPort.getConnection();
++        if (!conn.assigned())
++            continue;
++        for (PacketPtr packet = conn.dequeue(); packet.assigned(); packet = conn.dequeue())
++        {
++            if (packet.getType() != PacketType::Event)
++                continue;
++            const auto eventPacket = packet.asPtr<IEventPacket>(true);
++            if (eventPacket.getEventId() == event_packet_id::DATA_DESCRIPTOR_CHANGED)
++                processSignalDescriptorChanged(sigCtx,
++                                               eventPacket.getParameters().get(event_packet_param::DATA_DESCRIPTOR),
++                                               eventPacket.getParameters().get(event_packet_param::DOMAIN_DATA_DESCRIPTOR));
++        }
++    }
++}
++
+ void RendererFbImpl::processSignalContexts()
+ {
+     for (auto& sigCtx: signalContexts)

@@ -269,7 +269,10 @@ void OpenDAQNodeEditor::Init()
     nodes_.callbacks.on_panel_drag = [this](const ImGui::ImGuiNodesUid& id, ImVec2 pos, float width) { panels_.Drag(id, pos, width); };
     nodes_.callbacks.on_panel_release = [this](const ImGui::ImGuiNodesUid& id, ImVec2 pos, float width) { panels_.Release(id, pos, width); };
     nodes_.callbacks.draw_panel = [this](const ImGui::ImGuiNodesUid& id, ImDrawList* draw_list, ImRect node, float scale, ImVec2 mouse, bool hovered, bool dimmed)
-    { panels_.Draw(id, draw_list, node, scale, mouse, hovered, dimmed); };
+    {
+        panels_.Draw(id, draw_list, node, scale, mouse, hovered, dimmed);
+        renderer_plots_.Draw(id, draw_list, node, scale, dimmed);
+    };
     panels_.on_error = [](const std::string& message) { ImGui::InsertNotification({ImGuiToastType::Error, DEFAULT_NOTIFICATION_DURATION_MS, "%s", message.c_str()}); };
 
     tree_view_window_.on_selection_changed_callback_ =
@@ -344,6 +347,9 @@ void OpenDAQNodeEditor::AddNodePanel(CachedComponent* cached, const std::string&
             RememberCategory(type.getId().toStdString(), style.category);
     style.stripe = cached->color_index_;
     style.panel_height = panels_.Add(id, cached->component_);
+    renderer_plots_.Add(id, cached->component_);
+    if (IsRenderer(cached->component_))
+        style.reach = RendererPlots::Reach();
     nodes_.SetStyle(id, style);
     nodes_.SetBypassed(id, panels_.IsBypassed(id));
 }
@@ -590,6 +596,7 @@ void OpenDAQNodeEditor::RebuildStructure()
 {
     nodes_.Clear();
     panels_.Clear();
+    renderer_plots_.Clear();
     all_components_.clear();
     folders_.clear();
     input_ports_.clear();
@@ -601,6 +608,7 @@ void OpenDAQNodeEditor::RebuildStructure()
     RetrieveConnections(); // before the layout, which follows the wires
     nodes_.EndBatchAdd();
     panels_.ConnectSignals();
+    renderer_plots_.ConnectSignals();
 
     if (has_pending_state_)
     {
@@ -1937,6 +1945,7 @@ void OpenDAQNodeEditor::Render()
                     if (canCastTo<daq::ISignal>(comp))
                         nodes_.SetOutputKind(signal_id, GetSignalKind(daq::SignalPtr(castTo<daq::ISignal>(comp)).getDescriptor()));
                     panels_.OnDescriptorChanged(signal_id);
+                    renderer_plots_.OnDescriptorChanged(signal_id);
                     break;
                 }
                 case static_cast<int>(daq::CoreEventId::SignalConnected):
@@ -1960,6 +1969,7 @@ void OpenDAQNodeEditor::Render()
                             }
                             RebuildNodeConnections(node_id);
                             panels_.ConnectSignals();
+                            renderer_plots_.ConnectSignals();
                         }
                     }
                     break;
@@ -2033,6 +2043,7 @@ void OpenDAQNodeEditor::Render()
     if (ImGui::Begin("Nodes", nullptr, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
     {
         panels_.Update();
+        renderer_plots_.Update();
         for (const auto& [id, cached] : folders_)
             nodes_.SetBypassed(id, panels_.IsBypassed(id));
         voice_bar_.Render(instance_, nodes_);

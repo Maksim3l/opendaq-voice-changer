@@ -1,4 +1,5 @@
 #include "node_panel.h"
+#include "renderer_plots.h"
 #include "utils.h"
 #include <algorithm>
 #include <filesystem>
@@ -268,7 +269,8 @@ float NodePanels::Add(const std::string& uid, const daq::ComponentPtr& component
         const auto outputs = is_channel ? block.getSignalsRecursive() : block.getSignals();
         ports = (int)std::max(inputs.getCount(), outputs.getCount());
         // One in, one out is where a comparison means something. Bigger blocks keep their ports readable instead.
-        panel.has_scope = inputs.getCount() <= 1 && outputs.getCount() <= 1 && ports > 0;
+        // The renderer has its plot beside it.
+        panel.has_scope = inputs.getCount() <= 1 && outputs.getCount() <= 1 && ports > 0 && !IsRenderer(component);
         panel.has_input = inputs.getCount() > 0;
         panel.has_both = panel.has_scope && inputs.getCount() > 0 && outputs.getCount() > 0;
         // What comes out much later is compared by how it sounds, which takes more than a moment to see

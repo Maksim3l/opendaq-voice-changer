@@ -15,7 +15,7 @@ if (UNIX AND NOT APPLE)
 endif()
 
 
-# opendaq - the renderer opens no window while the list of blocks looks at it, and cpptrace is patched on linux
+# opendaq - the renderer opens its window only when asked, its plot is on the canvas, and cpptrace is patched on linux
 set(OPENDAQ_PATCH_COMMAND
   PATCH_COMMAND git apply --ignore-whitespace ${CMAKE_CURRENT_SOURCE_DIR}/patches/opendaq-renderer-window.patch || echo "Patch already applied"
 )
@@ -144,7 +144,7 @@ target_include_directories(imgui PUBLIC ${SDL2_INCLUDE_DIRS})
 target_link_libraries(imgui PUBLIC SDL2::SDL2 SDL2::SDL2main OpenGL::GL) 
 
 
-add_executable(${PROJECT_NAME} src/main.cpp src/nodes.cpp src/opendaq_control.cpp src/properties_window.cpp src/component_cache.cpp src/signals_window.cpp src/signal.cpp src/tree_view_window.cpp src/node_panel.cpp src/signal_tap.cpp src/file_dialog.cpp src/messages.cpp src/voices.cpp src/block_list.cpp src/modules_window.cpp)
+add_executable(${PROJECT_NAME} src/main.cpp src/nodes.cpp src/opendaq_control.cpp src/properties_window.cpp src/component_cache.cpp src/signals_window.cpp src/signal.cpp src/tree_view_window.cpp src/node_panel.cpp src/signal_tap.cpp src/file_dialog.cpp src/messages.cpp src/voices.cpp src/block_list.cpp src/modules_window.cpp src/renderer_plots.cpp)
 if (WIN32)
   target_sources(${PROJECT_NAME} PRIVATE icons/app.rc)
   # A window program, so Windows opens no terminal with it
