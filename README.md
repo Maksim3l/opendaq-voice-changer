@@ -5,6 +5,8 @@ Change your voice while you speak, by wiring [openDAQ](https://opendaq.com)
 function blocks together. Every block shows what goes in and, below it, what
 comes out, coloured by how much it changed.
 
+![The voice changer with a microphone, three effects and a speaker wired together](docs/voice-changer.png)
+
 This is a fork of the [openDAQ Graph GUI](https://github.com/adolenc/opendaq-graph-gui)
 by Andrej Dolenc with a new look. The blocks come from the
 [openDAQ voice module](https://github.com/Maksim3l/opendaq-voice-module).
