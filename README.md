@@ -34,7 +34,7 @@ Get the zip from the [releases](https://github.com/Maksim3l/opendaq-voice-change
 unpack it and:
 
  1. Run `Download AI voices.cmd` once. It downloads 2.3 GB.
- 2. Run `Start voice changer.cmd`.
+ 2. Run `opendaq-gui.exe`.
  3. Put your headphones on and untick **Mute** on the Speaker Output block.
 
 It needs 64 bit Windows and about 3 GB of free memory for the AI voices. If it
@@ -57,7 +57,7 @@ fetched and built with it, so the first build takes a while.
 cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 cmake --build build --target human_model   # the AI model, 2.3 GB
-./build/bin/opendaq-gui -c voice
+./build/bin/opendaq-gui
 ```
 
 To work on the voice module at the same time, add

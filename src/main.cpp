@@ -15,7 +15,29 @@
 #include <opendaq/version.h>
 #include <algorithm>
 #include <string>
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
 
+// A window program has no terminal of its own. Text asked for in one goes to the terminal it was typed in.
+static void UseTerminalOfCaller()
+{
+#ifdef _WIN32
+    const HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+    if ((!out || out == INVALID_HANDLE_VALUE) && AttachConsole(ATTACH_PARENT_PROCESS))
+        freopen("CONOUT$", "w", stdout);
+#endif
+}
+
+static void ShowStartError(const char* what)
+{
+    const std::string text = std::string(what) + ": " + SDL_GetError();
+    printf("Error: %s\n", text.c_str());
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "openDAQ Graph GUI", text.c_str(), nullptr);
+}
 
 // An old radio host: microphone, noise gate, lower pitch or an AI voice, radio, headphones. The output starts muted.
 static void AddVoiceChain(const daq::InstancePtr& instance, bool use_ai, const std::string& voice_file)
@@ -65,7 +87,8 @@ static void AddVoiceChain(const daq::InstancePtr& instance, bool use_ai, const s
 
 int main(int argc, char** argv)
 {
-    std::string connection_string;
+    // Started without options, by a double click: the voice changer
+    std::string connection_string = argc == 1 ? "voice" : "";
     bool light_mode = false;
     PictureRun picture;
     std::string sound_file;
@@ -75,6 +98,7 @@ int main(int argc, char** argv)
         std::string arg = argv[i];
         if (arg == "--version" || arg == "-v")
         {
+            UseTerminalOfCaller();
             unsigned int major, minor, revision;
             daqOpenDaqGetVersion(&major, &minor, &revision);
             printf("openDAQ graph GUI %s\nUsing openDAQ v%u.%u.%u\n", GIT_SHA, major, minor, revision);
@@ -111,6 +135,7 @@ int main(int argc, char** argv)
         }
         else if (arg == "--help" || arg == "-h")
         {
+            UseTerminalOfCaller();
             printf("Usage: %s [options]\n", argv[0]);
             printf("Options:\n");
             printf("  --connection-string, -c <string>   Connect directly to a device (usually daq.nd://<ip>).\n");
@@ -135,7 +160,7 @@ int main(int argc, char** argv)
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_TIMER) != 0)
     {
-        printf("Error: %s\n", SDL_GetError());
+        ShowStartError("The window system did not start");
         return -1;
     }
 
@@ -194,7 +219,7 @@ int main(int argc, char** argv)
 #endif
     if (!window)
     {
-        printf("Error: SDL_CreateWindow(): %s\n", SDL_GetError());
+        ShowStartError("The window did not open");
         return -1;
     }
 

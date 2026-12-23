@@ -1,5 +1,5 @@
 # Makes the zip of a release from a finished build. Takes only the voices that are part of the app, never your own.
-param([string]$Build = 'build', [string]$Version = '0.1.0')
+param([string]$Build = 'build', [string]$Version = '0.1.1')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $build = (Resolve-Path (Join-Path $root $Build)).Path
@@ -28,7 +28,6 @@ $licenses = @{ 'openDAQ' = 'opendaq-src\LICENSE'; 'SDL2' = 'sdl2-src\LICENSE.txt
     'ONNX Runtime' = 'onnxruntime-src\LICENSE'; 'ONNX Runtime third party' = 'onnxruntime-src\ThirdPartyNotices.txt' }
 foreach ($entry in $licenses.GetEnumerator()) { Copy-Item (Join-Path $deps $entry.Value) "$out\licenses\$($entry.Key).txt" }
 
-Set-Content "$out\Start voice changer.cmd" "@echo off`r`ncd /d `"%~dp0`"`r`nstart `"`" opendaq-gui.exe -c voice"
 Set-Content "$out\Download AI voices.cmd" "@echo off`r`npowershell -NoProfile -ExecutionPolicy Bypass -File `"%~dp0download_models.ps1`"`r`npause"
 
 & "$env:SystemRoot\System32\tar.exe" -a -c -f "$out.zip" -C (Join-Path $root 'dist') $name

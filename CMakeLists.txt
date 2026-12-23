@@ -141,6 +141,8 @@ target_link_libraries(imgui PUBLIC SDL2::SDL2 SDL2::SDL2main OpenGL::GL)
 add_executable(${PROJECT_NAME} src/main.cpp src/nodes.cpp src/opendaq_control.cpp src/properties_window.cpp src/component_cache.cpp src/signals_window.cpp src/signal.cpp src/tree_view_window.cpp src/node_panel.cpp src/signal_tap.cpp src/file_dialog.cpp src/messages.cpp src/voices.cpp)
 if (WIN32)
   target_sources(${PROJECT_NAME} PRIVATE icons/app.rc)
+  # A window program, so Windows opens no terminal with it
+  set_target_properties(${PROJECT_NAME} PROPERTIES WIN32_EXECUTABLE ON)
 endif()
 execute_process(
   COMMAND git rev-parse --short HEAD
