@@ -17,9 +17,8 @@ struct Theme
     ImU32 node_body, node_border, node_shadow, header_text, header_off, text, text_dim, selection, warning, error;
     // rows on a node
     ImU32 row, row_fill, row_hover, check_off, check_on, alert;
-    // scope and level
+    // scope
     ImU32 scope_background, scope_axis, scope_in, change_small, change_medium, change_strong;
-    ImU32 level_empty, level_ok, level_loud, level_hot;
 
     ImU32 category[5];
     ImU32 signal[5];
@@ -31,7 +30,7 @@ namespace NodeSize
 {
 constexpr float Width = 212.0f, Header = 32.0f, Stripe = 3.0f, Rounding = 8.0f, Margin = 12.0f;
 constexpr float PortRow = 24.0f, PortTop = 12.0f, Socket = 7.0f;
-constexpr float RowStep = 28.0f, RowBox = 22.0f, Scope = 62.0f, TwoScopes = 92.0f, ScopeGap = 8.0f, Level = 24.0f, Bottom = 8.0f;
+constexpr float RowStep = 28.0f, RowBox = 22.0f, Scope = 62.0f, TwoScopes = 92.0f, ScopeGap = 8.0f, Bottom = 8.0f;
 }
 
 inline const char* CategoryName(NodeCategory c)
@@ -64,7 +63,6 @@ inline const Theme Dark = {
     Rgb(0x2e3137), Rgb(0x121316), Rgb(0x000000, 70), Rgb(0xffffff), Rgb(0x4a4e56), Rgb(0xe6e8eb), Rgb(0xa4a9b1), Rgb(0xffffff), Rgb(0xffb02e), Rgb(0xff5a4f),
     Rgb(0x1f2126), Rgb(0x51617c), Rgb(0xffffff, 18), Rgb(0x3a3e46), Rgb(0x5b87cf), Rgb(0xc77d1e),
     Rgb(0x14161a), Rgb(0x2a2e35), Rgb(0x6fc7f5), Rgb(0xffd84d), Rgb(0xff9d42), Rgb(0xff5a4f),
-    Rgb(0x1f2126), Rgb(0x63bf7a), Rgb(0xe3c04f), Rgb(0xe5655b),
     {Rgb(0x3c8c5a), Rgb(0x3f6db3), Rgb(0xa34f86), Rgb(0x2f8089), Rgb(0x74803a)},
     {Rgb(0x6fc7f5), Rgb(0x86d98f), Rgb(0xc79bf0), Rgb(0xf0a673), Rgb(0x8b9098)},
     {Rgb(0x70d6ff), Rgb(0xffd670), Rgb(0xff9770), Rgb(0xe9ff70), Rgb(0xff70a6)},
@@ -75,7 +73,6 @@ inline const Theme Light = {
     Rgb(0xffffff), Rgb(0xb9bec6), Rgb(0x000000, 30), Rgb(0xffffff), Rgb(0x9aa0a8), Rgb(0x22252a), Rgb(0x666c75), Rgb(0x1d5fc4), Rgb(0xd98200), Rgb(0xd0342a),
     Rgb(0xeceef1), Rgb(0xb4c8e8), Rgb(0x000000, 14), Rgb(0xc3c8d0), Rgb(0x3f6db3), Rgb(0xe0942f),
     Rgb(0x1b1e23), Rgb(0x343941), Rgb(0x6fc7f5), Rgb(0xffd84d), Rgb(0xff9d42), Rgb(0xff5a4f),
-    Rgb(0xdfe2e6), Rgb(0x3f9e58), Rgb(0xc99a17), Rgb(0xd0453a),
     {Rgb(0x3c8c5a), Rgb(0x3f6db3), Rgb(0xa34f86), Rgb(0x2f8089), Rgb(0x74803a)},
     {Rgb(0x2191cc), Rgb(0x3f9e4a), Rgb(0x8a55c4), Rgb(0xcc6f2c), Rgb(0x7b818a)},
     {Rgb(0x3aa9d8), Rgb(0xe0a800), Rgb(0xe0703f), Rgb(0xa3b81f), Rgb(0xd9477f)},

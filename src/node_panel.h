@@ -20,7 +20,7 @@ void CategoryIconItem(NodeCategory category);
 // The name of the block type, with a number when there are several, unless the user renamed the component
 std::string GetNodeTitle(const daq::ComponentPtr& component);
 
-// What sits on the nodes under the sockets: scope, common properties and level meter.
+// What sits on the nodes under the sockets: scope and common properties.
 // Everything comes from what the component declares, there is no list of known blocks.
 class NodePanels
 {
@@ -79,7 +79,6 @@ private:
         bool has_scope = false;
         bool has_input = false;
         bool has_both = false; // input above output
-        bool has_level = false;
         std::string in_id, out_id;
         std::shared_ptr<SignalTap> in, out;
 

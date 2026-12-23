@@ -269,7 +269,6 @@ float NodePanels::Add(const std::string& uid, const daq::ComponentPtr& component
         ports = (int)std::max(inputs.getCount(), outputs.getCount());
         // One in, one out is where a comparison means something. Bigger blocks keep their ports readable instead.
         panel.has_scope = inputs.getCount() <= 1 && outputs.getCount() <= 1 && ports > 0;
-        panel.has_level = panel.has_scope;
         panel.has_input = inputs.getCount() > 0;
         panel.has_both = panel.has_scope && inputs.getCount() > 0 && outputs.getCount() > 0;
         // What comes out much later is compared by how it sounds, which takes more than a moment to see
@@ -288,8 +287,7 @@ float NodePanels::Add(const std::string& uid, const daq::ComponentPtr& component
     }
 
     ReadValues(panel);
-    const float height = (panel.has_scope ? ScopeHeight(panel) + ScopeGap : 0.0f) + panel.rows.size() * RowStep + (panel.hidden_rows > 0 && is_block ? 20.0f : 0.0f) +
-                         (panel.has_level ? Level : 0.0f);
+    const float height = (panel.has_scope ? ScopeHeight(panel) + ScopeGap : 0.0f) + panel.rows.size() * RowStep + (panel.hidden_rows > 0 && is_block ? 20.0f : 0.0f);
     panels_[uid] = std::move(panel);
     return height;
 }
@@ -1039,32 +1037,6 @@ void NodePanels::Draw(const std::string& uid, ImDrawList* draw_list, ImRect node
         snprintf(text, sizeof(text), "%d more in Properties", panel.hidden_rows);
         draw_list->AddText(font, text_size * 0.86f, Local(Margin + 8.0f, y + 1.0f, node, scale), WithAlpha(theme.text_dim, alpha), text);
         y += 20.0f;
-    }
-
-    if (panel.has_level)
-    {
-        const SignalTap* tap = panel.out ? panel.out.get() : panel.in.get();
-        const auto level = tap ? tap->LevelDb() : std::nullopt;
-        const float size = 12.0f * scale;
-        const float centre_y = Local(0.0f, y + 9.0f, node, scale).y;
-        const ImU32 dim = WithAlpha(theme.text_dim, alpha);
-        // The bar speaks for itself, an empty one is silent
-        char text[24] = "";
-        if (level && *level >= -60.0f)
-            snprintf(text, sizeof(text), "%.0f dB", *level);
-        const float value_width = TextSize(text, size).x;
-        draw_list->AddText(font, size, ImVec2(Local(width - Margin, 0.0f, node, scale).x - value_width, centre_y - size * 0.5f), dim, text);
-
-        const float from = Margin, to = width - Margin - 46.0f;
-        const int blocks = 20;
-        const float lit = level ? (*level + 60.0f) / 60.0f * blocks : 0.0f;
-        for (int i = 0; i < blocks; ++i)
-        {
-            const float x0 = from + (to - from) * i / blocks, x1 = from + (to - from) * (i + 1) / blocks - 1.5f;
-            const float block_db = -60.0f + 60.0f * i / blocks;
-            const ImU32 color = i >= lit ? theme.level_empty : block_db >= -6.0f ? theme.level_hot : block_db >= -15.0f ? theme.level_loud : theme.level_ok;
-            draw_list->AddRectFilled(ImVec2(Local(x0, 0.0f, node, scale).x, centre_y - 5.0f * scale), ImVec2(Local(x1, 0.0f, node, scale).x, centre_y + 5.0f * scale), WithAlpha(color, alpha), 1.5f * scale);
-        }
     }
 
     if (over.kind == Target::Kind::Bypass)

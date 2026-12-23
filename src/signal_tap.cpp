@@ -13,7 +13,6 @@ void SignalTap::Rebuild()
 {
     reader_ = nullptr;
     held_ = write_ = 0;
-    level_ = 0.0f;
     full_scale_ = 0.0f;
     sample_rate_ = 0.0;
     try
@@ -57,7 +56,6 @@ void SignalTap::Update()
     static std::vector<float> values(8192);
     static std::vector<int64_t> ticks(8192);
 
-    float peak = 0.0f;
     bool any = false;
     try
     {
@@ -75,7 +73,6 @@ void SignalTap::Update()
             {
                 ring_[write_] = values[i];
                 write_ = (write_ + 1) % ring_.size();
-                peak = std::max(peak, std::fabs(values[i]));
             }
             held_ = std::min(ring_.size(), held_ + (size_t)count);
             end_tick_ = ticks[count - 1];
@@ -87,11 +84,8 @@ void SignalTap::Update()
         return;
     }
 
-    const double now = ImGui::GetTime();
-    const float fall = std::exp(-ImGui::GetIO().DeltaTime / 0.25f);
     if (any)
-        last_data_ = now;
-    level_ = any ? std::max(peak, level_ * fall) : (now - last_data_ > 0.15 ? level_ * fall : level_);
+        last_data_ = ImGui::GetTime();
 }
 
 bool SignalTap::IsLive() const
@@ -128,11 +122,4 @@ bool SignalTap::Window(int64_t end_tick, size_t count, std::vector<float>& out, 
         from = from + 1 == ring_.size() ? 0 : from + 1;
     }
     return true;
-}
-
-std::optional<float> SignalTap::LevelDb() const
-{
-    if (!reader_.assigned() || full_scale_ <= 0.0f)
-        return std::nullopt;
-    return 20.0f * std::log10(std::max(level_ / full_scale_, 1e-5f));
 }
