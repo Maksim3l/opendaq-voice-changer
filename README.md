@@ -85,5 +85,6 @@ To work on the voice module at the same time, add
 ## License
 
 Copyright (c) 2025 Andrej Dolenc
+Copyright (c) 2026 Maksim Loknar
 
 Licensed under the MIT License.
