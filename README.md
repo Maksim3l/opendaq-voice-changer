@@ -44,7 +44,7 @@ does not start, install the latest
 ## Use
 
  - Drag a block from the **Blocks** list on the right, it has a search
- - The **Modules** tab next to it shows which modules are loaded and what they add
+ - The **Modules** tab next to it shows which modules are loaded and what they add. **Add module** loads another one, or drop its `.module.dll` on the window
  - The **Renderer** block shows its plot next to the block. Its own window opens with `OpenWindow` in Properties
  - Right-click an empty place to add a block, or drag from an output
  - Drag from an output to an input to connect them. A new wire replaces the old one

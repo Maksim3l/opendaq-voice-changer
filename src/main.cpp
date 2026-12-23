@@ -140,6 +140,10 @@ int main(int argc, char** argv)
         {
             picture.ReadInput(argv[++i]);
         }
+        else if (arg == "--picture-drop" && i + 1 < argc)
+        {
+            picture.dropped = argv[++i];
+        }
         else if (arg == "--picture-type" && i + 1 < argc)
         {
             picture.typed = argv[++i];
@@ -156,6 +160,7 @@ int main(int argc, char** argv)
             printf("  --voice <recording>                The voice to speak with in the \"ai\" example.\n");
             printf("  --picture <file.bmp>               Save a picture of the app after a few seconds, without showing a window, and exit.\n");
             printf("  --picture-input <steps>            Mouse for that picture: \"seconds,x,y,button;...\", button is 1 (left) or 2 (right) while held.\n");
+            printf("  --picture-drop <file>              File dropped at a step with 6 as its button.\n");
             printf("  --picture-type <text>              Text typed after the mouse steps, followed by Enter.\n");
             printf("  --version, -v                      Display program and openDAQ version.\n");
             printf("  --help, -h                         Show this help message.\n");
@@ -352,7 +357,12 @@ int main(int argc, char** argv)
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL2_NewFrame();
         if (picture.IsOn())
+        {
             picture.SendInput();
+            if (picture.drops_now)
+                opendaq_editor.OnFileDropped(picture.dropped, std::nullopt);
+            picture.drops_now = false;
+        }
         ImGui::NewFrame();
 
         if (scale_changed)

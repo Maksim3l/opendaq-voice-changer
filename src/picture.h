@@ -17,6 +17,8 @@ struct PictureRun
     std::string typed; // sent after the last step, with Enter at the end
     int typed_frame = 0;
     bool types_now = false;
+    bool drops_now = false;
+    std::string dropped;
     size_t next = 0;
 
     bool IsOn() const { return !file.empty(); }
@@ -44,6 +46,7 @@ struct PictureRun
             io.AddMousePosEvent(steps[next].x, steps[next].y);
             io.AddMouseButtonEvent(0, steps[next].button == 1);
             io.AddMouseButtonEvent(1, steps[next].button == 2);
+            drops_now |= steps[next].button == 6; // the file given with --picture-drop
             types_now |= steps[next].button == 3; // in place of a button: type the text here and not at the end
             if (steps[next].button == 4 || steps[next].button == 5)
                 io.AddMouseWheelEvent(0.0f, steps[next].button == 4 ? 1.0f : -1.0f);

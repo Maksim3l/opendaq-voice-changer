@@ -273,6 +273,7 @@ void OpenDAQNodeEditor::Init()
         panels_.Draw(id, draw_list, node, scale, mouse, hovered, dimmed);
         renderer_plots_.Draw(id, draw_list, node, scale, dimmed);
     };
+    modules_window_.on_added = [this] { block_list_.Refresh(); fb_options_cache_valid_ = false; };
     panels_.on_error = [](const std::string& message) { ImGui::InsertNotification({ImGuiToastType::Error, DEFAULT_NOTIFICATION_DURATION_MS, "%s", message.c_str()}); };
 
     tree_view_window_.on_selection_changed_callback_ =
@@ -723,6 +724,8 @@ void OpenDAQNodeEditor::OnConnectionCreated(const ImGui::ImGuiNodesUid& output_i
 void OpenDAQNodeEditor::OnFileDropped(const std::string& path, std::optional<ImVec2> screen_position)
 {
     const auto is_type = [](const daq::FunctionBlockPtr& block, const char* id) { return block.getFunctionBlockType().getId() == id; };
+    if (ModulesWindow::IsModule(path))
+        return modules_window_.Add(instance_, path);
     try
     {
         daq::FunctionBlockPtr mic;

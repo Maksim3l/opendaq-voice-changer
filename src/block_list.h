@@ -16,6 +16,8 @@ public:
     void AcceptDrop(const daq::InstancePtr& instance, ImGui::ImGuiNodes& nodes, ImRect canvas);
     // Shows this list while nothing is selected and Properties otherwise, as long as both are in the same place
     void FollowSelection(bool has_selection);
+    // Lists the types again, such as after a module was added
+    void Refresh() { is_listed_ = false; }
 
 private:
     struct Entry

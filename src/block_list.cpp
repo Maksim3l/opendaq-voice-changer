@@ -22,6 +22,8 @@ void BlockList::List(const daq::InstancePtr& instance)
         {
             Entry entry;
             entry.type_id = id.toStdString();
+            if (std::any_of(entries_.begin(), entries_.end(), [&](const Entry& known) { return known.type_id == entry.type_id; }))
+                continue;
             entry.name = type.getName().assigned() && type.getName().getLength() > 0 ? type.getName().toStdString() : entry.type_id;
             entry.category = GuessCategory(entry.type_id);
             entries_.push_back(std::move(entry));

@@ -44,6 +44,9 @@ static std::string ShowPathDialog(PathKind kind, const std::string& current, HWN
             const COMDLG_FILTERSPEC filters[] = {{L"Sound files", L"*.wav;*.mp3;*.flac;*.m4a;*.aac;*.wma;*.mp4"}, {L"All files", L"*.*"}};
             if (kind == PathKind::OpenFile)
                 dialog->SetFileTypes(2, filters);
+            const COMDLG_FILTERSPEC modules[] = {{L"openDAQ modules", L"*.module.dll"}};
+            if (kind == PathKind::Module)
+                dialog->SetFileTypes(1, modules);
 
             // A new file gets the same extension as the current one, also when only its name is typed
             const auto extension = std::filesystem::u8path(current).extension().wstring();
