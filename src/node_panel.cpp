@@ -177,6 +177,7 @@ float NodePanels::Add(const std::string& uid, const daq::ComponentPtr& component
     panel.component = component;
     const bool is_channel = canCastTo<daq::IChannel>(component);
     const bool is_block = canCastTo<daq::IFunctionBlock>(component) && !is_channel;
+    panel.is_block = is_block;
     const int most_rows = is_block ? 8 : is_channel ? 4 : 2;
 
     try
@@ -290,6 +291,13 @@ float NodePanels::Add(const std::string& uid, const daq::ComponentPtr& component
     const float height = (panel.has_scope ? ScopeHeight(panel) + ScopeGap : 0.0f) + panel.rows.size() * RowStep + (panel.hidden_rows > 0 && is_block ? 20.0f : 0.0f) +
                          (panel.has_level ? Level : 0.0f);
     panels_[uid] = std::move(panel);
+    return height;
+}
+
+float NodePanels::AddPreview(const std::string& uid, const daq::ComponentPtr& component)
+{
+    const float height = Add(uid, component);
+    panels_[uid].component = nullptr;
     return height;
 }
 
@@ -1025,7 +1033,7 @@ void NodePanels::Draw(const std::string& uid, ImDrawList* draw_list, ImRect node
         }
     }
 
-    if (panel.hidden_rows > 0 && canCastTo<daq::IFunctionBlock>(panel.component) && !canCastTo<daq::IChannel>(panel.component))
+    if (panel.hidden_rows > 0 && panel.is_block)
     {
         char text[48];
         snprintf(text, sizeof(text), "%d more in Properties", panel.hidden_rows);

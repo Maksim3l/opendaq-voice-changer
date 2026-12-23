@@ -48,7 +48,7 @@ FetchContent_MakeAvailable(openDAQ)
 FetchContent_Declare(
   voice_fb_module
   GIT_REPOSITORY https://github.com/Maksim3l/opendaq-voice-module.git
-  GIT_TAG 9fdcae5ecb9a91be38f0b9d030092166b7c1ab94
+  GIT_TAG 32ec98f3bc8f17c7ce2f3567717b4e8c6d5abfc4
 )
 FetchContent_MakeAvailable(voice_fb_module)
 
@@ -138,7 +138,7 @@ target_include_directories(imgui PUBLIC ${SDL2_INCLUDE_DIRS})
 target_link_libraries(imgui PUBLIC SDL2::SDL2 SDL2::SDL2main OpenGL::GL) 
 
 
-add_executable(${PROJECT_NAME} src/main.cpp src/nodes.cpp src/opendaq_control.cpp src/properties_window.cpp src/component_cache.cpp src/signals_window.cpp src/signal.cpp src/tree_view_window.cpp src/node_panel.cpp src/signal_tap.cpp src/file_dialog.cpp src/messages.cpp src/voices.cpp)
+add_executable(${PROJECT_NAME} src/main.cpp src/nodes.cpp src/opendaq_control.cpp src/properties_window.cpp src/component_cache.cpp src/signals_window.cpp src/signal.cpp src/tree_view_window.cpp src/node_panel.cpp src/signal_tap.cpp src/file_dialog.cpp src/messages.cpp src/voices.cpp src/block_list.cpp)
 if (WIN32)
   target_sources(${PROJECT_NAME} PRIVATE icons/app.rc)
   # A window program, so Windows opens no terminal with it

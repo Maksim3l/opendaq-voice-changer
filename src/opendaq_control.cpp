@@ -621,6 +621,7 @@ void OpenDAQNodeEditor::RebuildStructure()
             if (!valid_ids.empty())
             {
                 selected_ids_ = valid_ids;
+                block_list_.FollowSelection(valid_ids.size() > 1 || valid_ids[0] != instance_.getGlobalId().toStdString());
                 nodes_.SetSelectedNodes(selected_ids_);
                 properties_window_.OnSelectionChanged(selected_ids_, all_components_);
                 signals_window_.OnSelectionChanged(selected_ids_, all_components_);
@@ -959,6 +960,7 @@ void OpenDAQNodeEditor::OnInputHover(const ImGui::ImGuiNodesUid& id)
 
 void OpenDAQNodeEditor::OnSelectionChanged(const std::vector<ImGui::ImGuiNodesUid>& selected_ids)
 {
+    block_list_.FollowSelection(!selected_ids.empty());
     selected_ids_ = selected_ids;
     if (selected_ids.empty())
         selected_ids_.push_back(instance_.getGlobalId().toStdString());
@@ -2007,6 +2009,8 @@ void OpenDAQNodeEditor::Render()
             ++it;
     }
 
+    block_list_.Render(instance_, nodes_.Scale());
+
     signals_window_.Render();
     for (auto it = cloned_signals_windows_.begin(); it != cloned_signals_windows_.end(); )
     {
@@ -2024,9 +2028,11 @@ void OpenDAQNodeEditor::Render()
         for (const auto& [id, cached] : folders_)
             nodes_.SetBypassed(id, panels_.IsBypassed(id));
         voice_bar_.Render(instance_, nodes_);
-        ImGui::PushClipRect(ImGui::GetCursorScreenPos(), ImGui::GetWindowPos() + ImGui::GetWindowSize(), true);
+        const ImRect canvas(ImGui::GetCursorScreenPos(), ImGui::GetWindowPos() + ImGui::GetWindowSize());
+        ImGui::PushClipRect(canvas.Min, canvas.Max, true);
         nodes_.Update();
         ImGui::PopClipRect();
+        block_list_.AcceptDrop(instance_, nodes_, canvas);
         panels_.RenderPopups();
         RenderAddAfterMenu();
         RenderNestedNodePopup();

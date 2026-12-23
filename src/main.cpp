@@ -374,6 +374,7 @@ int main(int argc, char** argv)
                 ImGui::DockBuilderDockWindow("Nodes", dock_main_id);
                 ImGui::DockBuilderDockWindow("Tree", dock_id_left);
                 ImGui::DockBuilderDockWindow("Properties", dock_id_right);
+                ImGui::DockBuilderDockWindow("Blocks", dock_id_right);
                 ImGui::DockBuilderDockWindow("Signals", dock_id_bottom);
                 ImGui::DockBuilderFinish(dockspace_id);
             }

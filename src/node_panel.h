@@ -28,6 +28,8 @@ public:
     void Clear();
     // Returns the height the panel needs at 100 % zoom
     float Add(const std::string& uid, const daq::ComponentPtr& component);
+    // The same for a block that is not kept: shows its values as they are now
+    float AddPreview(const std::string& uid, const daq::ComponentPtr& component);
     // Connects the scopes to the signals the components have now
     void ConnectSignals();
     void OnDescriptorChanged(const std::string& signal_id);
@@ -69,6 +71,7 @@ private:
         daq::ComponentPtr component;
         std::vector<Row> rows;
         int hidden_rows = 0;
+        bool is_block = false;
         float top = 0.0f; // where the panel starts, under the sockets
         bool has_bypass = false;
         bool bypassed = false;
