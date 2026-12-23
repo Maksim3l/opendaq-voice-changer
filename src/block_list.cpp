@@ -64,7 +64,7 @@ void BlockList::Build(const daq::InstancePtr& instance, Entry& entry)
     }
     catch (const std::exception&)
     {
-        // Only the name is shown for a block that cannot be made on its own.
+        entry.is_usable = false; // such as the video player, which needs a main loop
     }
 
     style.category = entry.category;
@@ -134,7 +134,7 @@ void BlockList::Render(const daq::InstancePtr& instance, float canvas_scale)
 
         for (const Entry& entry : entries_)
         {
-            if (!entry.node || (Lower(entry.name).find(wanted) == std::string::npos && Lower(entry.type_id).find(wanted) == std::string::npos))
+            if (!entry.node || !entry.is_usable || (Lower(entry.name).find(wanted) == std::string::npos && Lower(entry.type_id).find(wanted) == std::string::npos))
                 continue;
             if (!is_any || heading != entry.category)
             {

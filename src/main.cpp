@@ -32,6 +32,17 @@ static void UseTerminalOfCaller()
 #endif
 }
 
+// Blocks that draw with OpenGL themselves can leave another context behind. SDL does not notice, so it lets go first.
+static void TakeBackContext(SDL_Window* window, SDL_GLContext context)
+{
+#ifdef _WIN32
+    if (wglGetCurrentContext() == static_cast<HGLRC>(context))
+        return;
+#endif
+    SDL_GL_MakeCurrent(window, nullptr);
+    SDL_GL_MakeCurrent(window, context);
+}
+
 static void ShowStartError(const char* what)
 {
     const std::string text = std::string(what) + ": " + SDL_GetError();
@@ -375,6 +386,7 @@ int main(int argc, char** argv)
                 ImGui::DockBuilderDockWindow("Tree", dock_id_left);
                 ImGui::DockBuilderDockWindow("Properties", dock_id_right);
                 ImGui::DockBuilderDockWindow("Blocks", dock_id_right);
+                ImGui::DockBuilderDockWindow("Modules", dock_id_right);
                 ImGui::DockBuilderDockWindow("Signals", dock_id_bottom);
                 ImGui::DockBuilderFinish(dockspace_id);
             }
@@ -393,6 +405,7 @@ int main(int argc, char** argv)
 #endif
 
         ImGui::Render();
+        TakeBackContext(window, gl_context);
         if (picture.IsOn() && picture.IsTime())
         {
             const bool saved = picture.Save((int)io.DisplaySize.x, (int)io.DisplaySize.y);

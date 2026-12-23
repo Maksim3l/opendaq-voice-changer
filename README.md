@@ -44,6 +44,7 @@ does not start, install the latest
 ## Use
 
  - Drag a block from the **Blocks** list on the right, it has a search
+ - The **Modules** tab next to it shows which modules are loaded and what they add
  - Right-click an empty place to add a block, or drag from an output
  - Drag from an output to an input to connect them. A new wire replaces the old one
  - The power button on a block lets the sound pass unchanged

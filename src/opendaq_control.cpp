@@ -2017,6 +2017,7 @@ void OpenDAQNodeEditor::Render()
     }
 
     block_list_.Render(instance_, nodes_.Scale());
+    modules_window_.Render(instance_);
 
     signals_window_.Render();
     for (auto it = cloned_signals_windows_.begin(); it != cloned_signals_windows_.end(); )

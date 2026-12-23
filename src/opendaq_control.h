@@ -4,6 +4,7 @@
 #include "node_panel.h"
 #include "voices.h"
 #include "block_list.h"
+#include "modules_window.h"
 #include "properties_window.h"
 #include "component_cache.h"
 #include "signals_window.h"
@@ -108,6 +109,7 @@ public:
     NodePanels panels_;
     VoiceBar voice_bar_;
     BlockList block_list_;
+    ModulesWindow modules_window_;
     void AddNodePanel(CachedComponent* cached, const std::string& id);
 
     PropertiesWindow properties_window_;

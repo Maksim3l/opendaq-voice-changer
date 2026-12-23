@@ -15,11 +15,13 @@ if (UNIX AND NOT APPLE)
 endif()
 
 
-# opendaq - with cpptrace patch applied on linux
-set(OPENDAQ_PATCH_COMMAND)
+# opendaq - the renderer opens no window while the list of blocks looks at it, and cpptrace is patched on linux
+set(OPENDAQ_PATCH_COMMAND
+  PATCH_COMMAND git apply --ignore-whitespace ${CMAKE_CURRENT_SOURCE_DIR}/patches/opendaq-renderer-window.patch || echo "Patch already applied"
+)
 if (NOT WIN32)
-  set(OPENDAQ_PATCH_COMMAND
-    PATCH_COMMAND git apply --ignore-whitespace ${CMAKE_CURRENT_SOURCE_DIR}/patches/opendaq-cpptrace.patch || echo "Patch already applied"
+  list(APPEND OPENDAQ_PATCH_COMMAND
+    COMMAND git apply --ignore-whitespace ${CMAKE_CURRENT_SOURCE_DIR}/patches/opendaq-cpptrace.patch || echo "Patch already applied"
   )
 endif()
 FetchContent_Declare(
@@ -35,7 +37,11 @@ set(OPENDAQ_ENABLE_NATIVE_STREAMING ON CACHE BOOL "")
 set(DAQMODULES_OPENDAQ_CLIENT_MODULE ON CACHE BOOL "")
 set(DAQMODULES_REF_DEVICE_MODULE ON CACHE BOOL "")
 set(DAQMODULES_REF_FB_MODULE ON CACHE BOOL "")
-set(DAQMODULES_REF_FB_MODULE_ENABLE_RENDERER OFF CACHE BOOL "")
+if (APPLE)
+  set(DAQMODULES_REF_FB_MODULE_ENABLE_RENDERER OFF CACHE BOOL "") # there it needs a main loop
+else()
+  set(DAQMODULES_REF_FB_MODULE_ENABLE_RENDERER ON CACHE BOOL "")
+endif()
 set(DAQMODULES_BASIC_CSV_RECORDER_MODULE ON CACHE BOOL "")
 set(DAQMODULES_AUDIO_DEVICE_MODULE ON CACHE BOOL "")
 set(OPENDAQ_GENERATE_PYTHON_BINDINGS OFF CACHE BOOL "")
@@ -138,7 +144,7 @@ target_include_directories(imgui PUBLIC ${SDL2_INCLUDE_DIRS})
 target_link_libraries(imgui PUBLIC SDL2::SDL2 SDL2::SDL2main OpenGL::GL) 
 
 
-add_executable(${PROJECT_NAME} src/main.cpp src/nodes.cpp src/opendaq_control.cpp src/properties_window.cpp src/component_cache.cpp src/signals_window.cpp src/signal.cpp src/tree_view_window.cpp src/node_panel.cpp src/signal_tap.cpp src/file_dialog.cpp src/messages.cpp src/voices.cpp src/block_list.cpp)
+add_executable(${PROJECT_NAME} src/main.cpp src/nodes.cpp src/opendaq_control.cpp src/properties_window.cpp src/component_cache.cpp src/signals_window.cpp src/signal.cpp src/tree_view_window.cpp src/node_panel.cpp src/signal_tap.cpp src/file_dialog.cpp src/messages.cpp src/voices.cpp src/block_list.cpp src/modules_window.cpp)
 if (WIN32)
   target_sources(${PROJECT_NAME} PRIVATE icons/app.rc)
   # A window program, so Windows opens no terminal with it

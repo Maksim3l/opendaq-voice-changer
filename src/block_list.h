@@ -22,6 +22,7 @@ private:
     {
         std::string type_id, name;
         NodeCategory category = NodeCategory::Effect;
+        bool is_usable = true;
         std::unique_ptr<ImGui::ImGuiNodesNode> node;
     };
 

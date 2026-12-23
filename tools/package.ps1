@@ -24,7 +24,7 @@ foreach ($file in git -C $root -c core.quotepath=off ls-files voices) { Copy-Ite
 Copy-Item "$root\LICENSE" "$out\licenses\openDAQ Graph GUI.txt"
 Copy-Item "$module\LICENSE" "$out\licenses\openDAQ voice module.txt"
 $licenses = @{ 'openDAQ' = 'opendaq-src\LICENSE'; 'SDL2' = 'sdl2-src\LICENSE.txt'; 'Dear ImGui' = 'imgui-src\LICENSE.txt'; 'ImPlot' = 'implot-src\LICENSE'
-    'ImSearch' = 'imsearch-src\LICENSE'; 'ImGuiNotify' = 'imgui_notify-src\LICENSE'; 'IconFontCppHeaders' = 'iconfontcppheaders-src\licence.txt'
+    'ImSearch' = 'imsearch-src\LICENSE'; 'ImGuiNotify' = 'imgui_notify-src\LICENSE'; 'SFML' = '..\__external\src\sfml\license.md'; 'IconFontCppHeaders' = 'iconfontcppheaders-src\licence.txt'
     'ONNX Runtime' = 'onnxruntime-src\LICENSE'; 'ONNX Runtime third party' = 'onnxruntime-src\ThirdPartyNotices.txt' }
 foreach ($entry in $licenses.GetEnumerator()) { Copy-Item (Join-Path $deps $entry.Value) "$out\licenses\$($entry.Key).txt" }
 
